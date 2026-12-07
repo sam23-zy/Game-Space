@@ -1,7 +1,7 @@
 # Game Space
 
 Game booster Android bertema **merah + dark, gaya kaca (glassmorphism)**, ditenagai **Shizuku**, **Root (su)** dan **LibADB (`libadb.so`)**.
-Ukuran APK release ±1,2 MB (per-ABI, tanpa libadb) · minSdk 24 (Android 7) · targetSdk 36.
+Ukuran APK release ±3,6 MB (tanpa libadb) · minSdk 24 (Android 7) · targetSdk 36.
 
 | Home | List Apps | Settings |
 |---|---|---|
@@ -12,28 +12,32 @@ Ukuran APK release ±1,2 MB (per-ABI, tanpa libadb) · minSdk 24 (Android 7) · 
 | ![](docs/screenshots/gs_games.jpg) | ![](docs/screenshots/gs_performance.jpg) |
 | **Battery** | **Tuning (per game)** |
 | ![](docs/screenshots/gs_battery.jpg) | ![](docs/screenshots/gs_tune.jpg) |
-| **Light Texture** | |
+| **Light Texture (halaman sendiri, dibuka dari Select Game)** | |
 | ![](docs/screenshots/gs_texture.jpg) | |
 
 ## Alur
 
-1. **Home**: Player ID, kartu **Enter Game Space** + bar Stamina, 3 *core permission* (Shizuku / Root / LibADB),
-   **Game Library** (maks 20 game) dan kartu **Last Played** (total waktu main + tombol PLAY).
+1. **Home**: kartu **Enter Game Space** (status core, Stamina, jumlah game, status sesi), 3 *core permission*
+   (Shizuku / Root / LibADB, otomatis diciutkan setelah salah satu aktif), **Game Library** (maks 20 game) dan **Last Played**.
    Game Space terkunci sampai **minimal satu core permission** diizinkan.
 2. **List Apps**: semua aplikasi launcher (filter *Games*, pencarian). Tap untuk add/remove ke Game Library.
-3. **Game Space** (Activity horizontal, inti aplikasi) dengan rail kiri:
+3. **Game Space** (Activity horizontal, inti aplikasi) dengan menu kiri (Games / Performance / Battery / Tuning).
+   Setiap kali Game Space dibuka lagi, core dicek ulang (Shizuku, root, koneksi LibADB, dan shell benar-benar menjawab).
+   Kalau tidak ada core yang aktif, muncul dialog untuk meminta izin core lagi.
    - **Select Game**: cover game, strip info (suhu, CPU GHz, ping, skor performance, baterai), tombol **Light Texture** dan **PLAY**.
    - **Performance**: tab CPU / GPU / RAM / FPS dengan grafik 60 detik, **Clear RAM**, daftar *heavy background apps* + tombol Stop.
    - **Battery**: %, sisa waktu, suhu / voltase / arus / health, gauge suhu sesi (start/avg/max), Battery Saver, info charging (watt).
    - **Tuning** (per game): refresh rate, color saturation (0.8–2.0x), color mode, resolusi game (50–100%), FPS limit, 4x MSAA,
      graphics driver (Default / Game Driver / ANGLE), Game Mode (Standard / Boost / Saver), fixed performance, animasi sistem,
      plus semua toggle Network / Focus / Root Boost / Monitor dan Tools.
-   - **Light Texture**: preset Smooth / Retro / Full Blocky / Custom, slider detail (Original → Extreme), Sharp Pixels,
-     Hard Distance Steps, preview langsung, aktif per game.
+   - **Light Texture**: halaman penuh tersendiri yang hanya dibuka dari tombol *Light Texture* di Select Game
+     (tidak ada di menu). Preset Smooth / Retro / Full Blocky / Custom, slider detail (Original → Extreme),
+     Sharp Pixels, Hard Distance Steps, preview langsung, aktif per game.
 4. Setting yang dipilih **baru aktif setelah PLAY**. Muncul notifikasi berisi daftar fitur yang aktif, dengan tombol **DISABLE ALL**.
 5. Saat game ditutup (proses mati) semua fitur **otomatis mati** dan setting dikembalikan seperti semula.
    Opsional: auto-off setelah 30 detik game di background (Settings).
-6. **Stamina**: maksimal 120, setiap PLAY memakai 60. Regenerasi +1 setiap 3 menit.
+6. **Stamina**: maksimal 120, setiap PLAY memakai 60. Regenerasi +1 setiap 3 menit,
+   atau tonton iklan *rewarded interstitial* untuk **+30** (tombol ＋ di Stamina). Iklan hanya tampil kalau user menekan WATCH.
 
 Semua perubahan dicatat dalam *revert journal*. Jika aplikasi crash atau di-force-stop saat sesi berjalan,
 setting dikembalikan otomatis begitu core tersedia lagi (atau lewat **Settings › Emergency restore**).
@@ -80,9 +84,14 @@ Workflow `.github/workflows/android.yml` berjalan di setiap push / PR / manual (
    Sumber lain bisa diatur lewat *repository variables* `LIBADB_URL_ARM64_V8A`, `LIBADB_URL_ARMEABI_V7A`,
    `LIBADB_URL_X86_64`, `LIBADB_URL_X86` (URL zip/tar berisi `adb`, atau binary langsung), atau commit sendiri file `libadb.so`
    ke `app/src/main/jniLibs/<abi>/`.
-2. `assembleRelease`: APK per-ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) + `universal`.
-3. `bundleRelease -PnoSplits`: `.aab` untuk Play Store.
+2. `assembleRelease bundleRelease`: **1 APK** (universal, langsung install) + **1 AAB** untuk Play Store.
 4. Hasil diunggah sebagai artifact **GameSpace-&lt;versi&gt;**. Push tag `v1.2.3` akan sekaligus membuat GitHub Release berisi semua APK/AAB.
+
+### Iklan (AdMob)
+
+Default memakai ID **test** dari Google. Sebelum publish, isi *repository variables* `ADMOB_APP_ID`
+(`ca-app-pub-xxx~yyy`) dan `ADMOB_REWARDED_ID` (unit *Rewarded interstitial*, `ca-app-pub-xxx/zzz`).
+Form persetujuan (UMP) untuk user EEA/UK muncul otomatis; opsi privasi iklan ada di Settings jika diwajibkan.
 
 ### Signing
 
@@ -97,8 +106,7 @@ base64 -w0 release.jks   # -> KEYSTORE_BASE64
 ### Build lokal
 
 ```bash
-./gradlew assembleRelease            # APK
-./gradlew bundleRelease -PnoSplits   # AAB
+./gradlew assembleRelease bundleRelease   # APK + AAB
 ```
 Butuh JDK 17+ dan Android SDK 36.
 
@@ -109,6 +117,7 @@ Butuh JDK 17+ dan Android SDK 36.
 - Izin milik aplikasi sendiri (notifikasi, tampil di atas aplikasi lain, baterai tanpa batasan) **tidak pernah** diberikan lewat shell
   (`pm grant` / `appops`). Semua diminta lewat dialog dan halaman pengaturan resmi Android di **Settings › App permissions**.
 - `SYSTEM_ALERT_WINDOW` hanya untuk HUD in-game (opsional).
-- Siapkan *privacy policy*: aplikasi tidak mengumpulkan data; hanya ping TCP ke `1.1.1.1:443` untuk mengukur latency.
+- Aplikasi berisi iklan (Google Mobile Ads): centang *Contains ads* di Play Console, isi formulir Data safety
+  (Advertising ID dipakai oleh SDK iklan), dan siapkan *privacy policy*. Selain itu hanya ping TCP ke `1.1.1.1:443` untuk mengukur latency.
 - `applicationId` saat ini `com.zy.gamespace`. Ganti di `app/build.gradle.kts` sebelum publish jika perlu.
 - Setiap tweak memakai perintah standar Android (`settings`, `cmd`, `wm`, `setprop debug.*`, sysfs untuk root). Hasilnya bisa berbeda per vendor/ROM.

@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -117,7 +118,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        ShellManager.refreshShizuku()
+        ShellManager.recheck()
         Stamina.refresh()
     }
 
@@ -160,8 +161,8 @@ private fun BottomBar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.clip(RoundedCornerShape(32.dp)).background(Color(0xFA140709))
-                .border(1.dp, GS.Red.copy(alpha = .3f), RoundedCornerShape(32.dp)).padding(6.dp),
+            Modifier.clip(RoundedCornerShape(32.dp)).background(Color(0xFA15141C))
+                .border(1.dp, GS.Line, RoundedCornerShape(32.dp)).padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items.forEach { (i, label, icon) -> NavPill(label, icon, tab == i) { onTab(i) } }
@@ -172,15 +173,15 @@ private fun BottomBar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier) {
 @Composable
 private fun NavPill(label: String, icon: Painter, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.height(48.dp).clip(RoundedCornerShape(24.dp))
-            .background(if (selected) GS.Red.copy(alpha = .22f) else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = if (selected) 20.dp else 16.dp),
+        Modifier.height(42.dp).clip(RoundedCornerShape(21.dp))
+            .background(if (selected) Brush.horizontalGradient(listOf(GS.Violet.copy(alpha = .28f), GS.Red.copy(alpha = .28f))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+            .clickable(onClick = onClick).padding(horizontal = if (selected) 18.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, label, tint = if (selected) GS.RedSoft else GS.Dim, modifier = Modifier.size(24.dp))
+        Icon(icon, label, tint = if (selected) Color.White else GS.Dim, modifier = Modifier.size(21.dp))
         if (selected) {
             Spacer(Modifier.width(8.dp))
-            Text(label, color = GS.RedSoft, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
     }
 }
@@ -206,134 +207,123 @@ private fun HomeScreen(onAddGames: () -> Unit) {
         ctx.startActivity(Intent(ctx, GameSpaceActivity::class.java).apply { run?.let { putExtra(GameSpaceActivity.EXTRA_RUN, it) } })
     }
 
+    var coreOpen by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 600.dp
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize().vScroll().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
+            // Header: brand + player chip
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Home", color = GS.Text, fontSize = 34.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("PLAYER ID", color = GS.Dim, fontSize = 10.sp, letterSpacing = 3.sp)
-                    Text(Prefs.playerId, color = GS.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                }
+                Box(
+                    Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Brush.linearGradient(listOf(GS.Violet.copy(alpha = .35f), GS.Red.copy(alpha = .35f))))
+                        .border(1.dp, Color.White.copy(alpha = .15f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Image(painterResource(R.drawable.ic_logo), null, Modifier.size(width = 22.dp, height = 16.dp)) }
                 Spacer(Modifier.width(10.dp))
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(GS.Red.copy(alpha = .08f)).border(1.dp, GS.Red.copy(alpha = .5f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Person, null, tint = GS.RedSoft) }
+                Column(Modifier.weight(1f)) {
+                    Text("Game Space", color = GS.Text, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text("v${BuildConfig.VERSION_NAME} • booster", color = GS.Dim, fontSize = 11.sp)
+                }
+                Row(
+                    Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = .05f))
+                        .border(1.dp, GS.Line, RoundedCornerShape(20.dp)).padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(26.dp).clip(CircleShape).background(GS.Cyan.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Person, null, tint = GS.Cyan, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text("ID ${Prefs.playerId}", color = GS.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
             }
 
-            // Hero
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(118.dp).clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(Color(0xFF3B0A14), Color(0xFF0B0306))))
-                        .border(2.dp, Brush.sweepGradient(listOf(GS.Red, Color.Transparent, GS.RedSoft, Color.Transparent, GS.Red)), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { Image(painterResource(R.drawable.ic_logo), null, Modifier.size(width = 64.dp, height = 46.dp)) }
-                Spacer(Modifier.width(18.dp))
+            // Launch card
+            val locked = !core.anyGranted
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF2A1840), Color(0xFF1A1020), Color(0xFF3A0F1C))))
+                    .border(1.dp, Brush.linearGradient(listOf(GS.Violet.copy(alpha = .6f), Color.White.copy(alpha = .06f), GS.Red.copy(alpha = .6f))), RoundedCornerShape(24.dp))
+                    .padding(16.dp),
+            ) {
                 Column {
-                    Text("GAME BOOSTER", color = GS.Red, fontSize = 11.sp, letterSpacing = 4.sp, fontWeight = FontWeight.Bold)
-                    Text("GAME SPACE", color = GS.Text, fontSize = 30.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Black)
-                    Text("v${BuildConfig.VERSION_NAME}", color = GS.Dim, fontSize = 13.sp)
-                }
-            }
-
-            // Enter Game Space + stamina
-            GlassCard(Modifier.fillMaxWidth(), corner = 28.dp, padding = PaddingValues(18.dp), highlight = session is SessionState.Active) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { openSpace() }) {
-                    Box(
-                        Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = .06f)).border(1.dp, Color.White.copy(alpha = .1f), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) { Image(painterResource(R.drawable.ic_logo), null, Modifier.size(width = 30.dp, height = 22.dp)) }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (core.anyGranted) "Enter" else "Locked", color = GS.Dim, fontSize = 13.sp)
-                        Text("Game Space", color = GS.Text, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                    }
-                    Box(
-                        Modifier.size(50.dp).clip(CircleShape).background(if (core.anyGranted) Color.White else Color.White.copy(alpha = .1f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (core.anyGranted) Text("→", color = GS.Bg, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                        else Icon(Icons.Filled.Lock, null, tint = GS.Dim, modifier = Modifier.size(20.dp))
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Divider()
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).border(2.dp, GS.Amber.copy(alpha = .7f), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_bolt), null, tint = GS.Amber, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Stamina", color = GS.Dim, fontSize = 12.sp)
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text("${stamina.value}", color = GS.Text, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                            Text(" / ${stamina.max}", color = GS.Dim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 3.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (locked) "Grant a core to start" else "Ready to play", color = GS.Dim, fontSize = 12.sp)
+                            Text("Enter Game Space", color = GS.Text, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                            Spacer(Modifier.height(4.dp))
+                            StatusLine(!locked, when {
+                                core.checking && locked -> "Checking core…"
+                                locked -> "No core permission"
+                                else -> "Core: ${core.active?.label ?: "ready"}"
+                            }, warn = core.checking)
+                        }
+                        Box(
+                            Modifier.size(52.dp).clip(CircleShape)
+                                .background(if (locked) Brush.linearGradient(listOf(Color.White.copy(alpha = .08f), Color.White.copy(alpha = .08f))) else Brush.linearGradient(listOf(GS.Violet, GS.Red)))
+                                .clickable { if (locked) coreOpen = true else openSpace() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (locked) Icon(Icons.Filled.Lock, null, tint = GS.Dim, modifier = Modifier.size(20.dp))
+                            else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = .08f))) {
-                        Box(Modifier.fillMaxWidth(stamina.value / stamina.max.toFloat()).fillMaxHeight().background(Brush.horizontalGradient(listOf(GS.RedDeep, GS.Red, GS.Amber))))
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiniTile("Stamina", "${stamina.value}/${stamina.max}", GS.Amber, Modifier.weight(1f), action = "+") { showStamina = true }
+                        MiniTile("Games", "${games.size}/${Prefs.MAX_GAMES}", GS.Cyan, Modifier.weight(1f), action = "+", onClick = onAddGames)
+                        MiniTile("Session", if (session is SessionState.Active) "ON" else "OFF", if (session is SessionState.Active) GS.Green else GS.Dim, Modifier.weight(1f))
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Box(
-                        Modifier.size(38.dp).clip(CircleShape).background(GS.Red.copy(alpha = .85f)).clickable { showStamina = true },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = .08f))) {
+                        Box(Modifier.fillMaxWidth(stamina.value / stamina.max.toFloat()).fillMaxHeight().background(Brush.horizontalGradient(listOf(GS.Violet, GS.RedSoft, GS.Amber))))
+                    }
+                    if (stamina.value < stamina.max) Text(
+                        "+1 in ${Stamina.fmt(stamina.nextInMs)} • or watch an ad for +${Stamina.AD_REWARD}",
+                        color = GS.Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp),
+                    )
                 }
-                if (stamina.value < stamina.max) Text(
-                    "+1 in ${Stamina.fmt(stamina.nextInMs)} • full in ${Stamina.fmt(stamina.fullInMs)}",
-                    color = GS.Faint, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp, start = 46.dp),
-                )
             }
 
-            // Core permission
+            // Core permission: expanded until one is granted, then a compact row
             Column {
-                SectionTitle("Core permission", trailing = if (core.anyGranted) "ready ✔" else "grant one to unlock")
-                CorePermissionCards(core, wide) { showAdb = true }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { coreOpen = !coreOpen }, verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle("Core permission", Modifier.weight(1f), trailing = if (core.anyGranted) "ready ✔" else "grant one", accent = if (core.anyGranted) GS.Green else GS.Red)
+                    Text(if (coreOpen || locked) "▴" else "▾", color = GS.Dim, fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp))
+                }
+                AnimatedVisibility(coreOpen || locked) { CorePermissionCards(core, wide) { showAdb = true } }
             }
 
             // Game library
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Game Library", color = GS.Text, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                SectionTitle("Game library", Modifier.weight(1f), trailing = "${games.size}/${Prefs.MAX_GAMES}", accent = GS.Cyan)
                 Spacer(Modifier.width(8.dp))
-                Text("${games.size} / ${Prefs.MAX_GAMES}", color = GS.Dim, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Row(
-                    Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = .06f)).clickable(onClick = onAddGames)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Add", color = GS.Text, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Filled.Add, null, tint = GS.Text, modifier = Modifier.size(18.dp))
-                }
+                SmallButton("+ ADD", primary = false, onClick = onAddGames)
             }
             if (last == null) {
-                GlassCard(Modifier.fillMaxWidth(), corner = 26.dp, onClick = onAddGames) {
-                    Text("No games yet", color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Add your games from List Apps.", color = GS.Dim, fontSize = 13.sp)
+                GlassCard(Modifier.fillMaxWidth(), corner = 20.dp, onClick = onAddGames) {
+                    Text("No games yet", color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Add your games from List Apps.", color = GS.Dim, fontSize = 12.sp)
                 }
             } else {
-                GameCover(last, Modifier.fillMaxWidth().height(220.dp), title = "") {
-                    Column(Modifier.align(Alignment.TopStart).padding(20.dp)) {
-                        Text("LAST PLAYED", color = GS.RedSoft, fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+                GameCover(last, Modifier.fillMaxWidth().height(160.dp), title = "") {
+                    Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+                        Pill("LAST PLAYED", GS.Cyan)
                         Spacer(Modifier.height(6.dp))
-                        Text(AppRepo.label(ctx, last), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
-                        Text("⏱ ${Prefs.fmtPlaytime(playtime[last] ?: 0)}", color = Color.White.copy(alpha = .8f), fontSize = 14.sp)
+                        Text(AppRepo.label(ctx, last), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
+                        Text("⏱ ${Prefs.fmtPlaytime(playtime[last] ?: 0)}", color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
                     }
-                    GlowButton("PLAY", Modifier.align(Alignment.BottomStart).padding(18.dp), icon = Icons.Filled.PlayArrow, height = 50.dp) { openSpace(last) }
+                    GlowButton("PLAY", Modifier.align(Alignment.BottomEnd).padding(14.dp), icon = Icons.Filled.PlayArrow, height = 42.dp) { openSpace(last) }
                 }
                 val others = games.filter { it != last }
                 if (others.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val ls = androidx.compose.foundation.lazy.rememberLazyListState()
+                    LazyRow(Modifier.lazyFade(ls, horizontal = true), state = ls, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(others, key = { it }) { g ->
-                            GameCover(g, Modifier.width(150.dp).height(110.dp), subtitle = Prefs.fmtPlaytime(playtime[g] ?: 0)) { }
+                            GameCover(g, Modifier.width(132.dp).height(92.dp), subtitle = Prefs.fmtPlaytime(playtime[g] ?: 0)) { }
                         }
                     }
                 }
@@ -342,17 +332,23 @@ private fun HomeScreen(onAddGames: () -> Unit) {
         }
     }
     if (showAdb) AdbDialog { showAdb = false }
-    if (showStamina) GlassDialog({ showStamina = false }, "Stamina") {
-        Text(
-            "Max ${Stamina.MAX} stamina. Every RUN GAME costs ${Stamina.COST}.\n" +
-                "Stamina refills by itself: +1 every ${Stamina.REGEN_MS / 60000} minutes " +
-                "(${Stamina.COST} in ${Stamina.COST * Stamina.REGEN_MS / 3_600_000} hours).",
-            color = GS.Dim, fontSize = 13.sp, lineHeight = 19.sp,
-        )
-        Spacer(Modifier.height(12.dp))
-        StaminaBar(stamina.value, stamina.max, if (stamina.value < stamina.max) "Full in ${Stamina.fmt(stamina.fullInMs)}" else "Full")
-        Spacer(Modifier.height(14.dp))
-        SmallButton("OK", modifier = Modifier.align(Alignment.End)) { showStamina = false }
+    if (showStamina) StaminaDialog { showStamina = false }
+}
+
+@Composable
+private fun MiniTile(label: String, value: String, color: Color, modifier: Modifier, action: String? = null, onClick: (() -> Unit)? = null) {
+    Row(
+        modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .25f)).border(1.dp, color.copy(alpha = .25f), RoundedCornerShape(14.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label.uppercase(), color = GS.Dim, fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = color, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        }
+        if (action != null) Box(Modifier.size(20.dp).clip(CircleShape).background(color.copy(alpha = .2f)), contentAlignment = Alignment.Center) {
+            Text(action, color = color, fontSize = 13.sp, fontWeight = FontWeight.Black)
+        }
     }
 }
 
@@ -368,7 +364,7 @@ private fun AppsScreen() {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(6.dp))
-        Text("List Apps", color = GS.Text, fontSize = 34.sp, fontWeight = FontWeight.Black)
+        Text("List Apps", color = GS.Text, fontSize = 24.sp, fontWeight = FontWeight.Black)
         Text("Tap to add games to Game Space • ${games.size}/${Prefs.MAX_GAMES} added", color = GS.Dim, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -387,30 +383,31 @@ private fun AppsScreen() {
             val shown = remember(list, query, onlyGames) {
                 list.filter { (!onlyGames || it.isGame) && (query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true)) }
             }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 100.dp)) {
+            val ls = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyColumn(Modifier.lazyFade(ls), state = ls, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 100.dp)) {
                 items(shown, key = { it.pkg }) { app ->
                     val added = app.pkg in games
-                    GlassCard(Modifier.fillMaxWidth(), corner = 18.dp, highlight = added, padding = PaddingValues(10.dp), onClick = {
+                    GlassCard(Modifier.fillMaxWidth(), corner = 16.dp, highlight = added, accent = GS.Cyan, padding = PaddingValues(10.dp), onClick = {
                         if (added) Prefs.removeGame(app.pkg)
                         else if (!Prefs.addGame(app.pkg)) ctx.toast("Game Library is full (${Prefs.MAX_GAMES})")
                     }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppIcon(app.pkg, 44.dp)
+                            AppIcon(app.pkg, 38.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(app.label, color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    Text(app.label, color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                     if (app.isGame) {
-                                        Spacer(Modifier.width(6.dp)); Pill("GAME")
+                                        Spacer(Modifier.width(6.dp)); Pill("GAME", GS.Violet)
                                     }
                                 }
                                 Text(app.pkg, color = GS.Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Box(
-                                Modifier.size(34.dp).clip(CircleShape).background(if (added) GS.Red else Color.White.copy(alpha = .06f))
-                                    .border(1.dp, GS.Red.copy(alpha = .6f), CircleShape),
+                                Modifier.size(30.dp).clip(CircleShape).background(if (added) GS.Cyan.copy(alpha = .85f) else Color.White.copy(alpha = .06f))
+                                    .border(1.dp, if (added) GS.Cyan else Color.White.copy(alpha = .2f), CircleShape),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(if (added) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                            ) { Icon(if (added) Icons.Filled.Check else Icons.Filled.Add, null, tint = if (added) GS.Bg else Color.White, modifier = Modifier.size(16.dp)) }
                         }
                     }
                 }
@@ -446,14 +443,14 @@ private fun SettingsScreen() {
     val batteryOk = remember(permTick) { AppPerms.batteryUnrestricted(ctx) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+        Modifier.fillMaxSize().vScroll().padding(horizontal = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(6.dp))
-        Text("Settings", color = GS.Text, fontSize = 34.sp, fontWeight = FontWeight.Black)
+        Text("Settings", color = GS.Text, fontSize = 24.sp, fontWeight = FontWeight.Black)
 
-        GlassCard(Modifier.fillMaxWidth(), corner = 24.dp) {
-            SectionTitle("App permissions")
+        GlassCard(Modifier.fillMaxWidth(), corner = 20.dp) {
+            SectionTitle("App permissions", accent = GS.Cyan)
             Text("Requested through Android's own dialogs and settings pages.", color = GS.Dim, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             PermRow("Notifications", "Shows active features and the DISABLE ALL button", notifOk) {
@@ -463,27 +460,30 @@ private fun SettingsScreen() {
             PermRow("Unrestricted battery", "Keeps the session alive while you play (optional)", batteryOk) { AppPerms.openBatterySettings(ctx) }
         }
 
-        GlassCard(Modifier.fillMaxWidth(), corner = 24.dp) {
-            SectionTitle("Preferred core", trailing = "active: ${core.active?.label ?: "none"}")
-            Segmented(listOf("auto" to "Auto", "shizuku" to "Shizuku", "root" to "Root", "adb" to "LibADB"), backend) {
+        GlassCard(Modifier.fillMaxWidth(), corner = 20.dp) {
+            SectionTitle("Preferred core", trailing = "active: ${core.active?.label ?: "none"}", accent = GS.Violet)
+            Segmented(listOf("auto" to "Auto", "shizuku" to "Shizuku", "root" to "Root", "adb" to "LibADB"), backend, accent = GS.Violet) {
                 backend = it; Prefs.backend = it; ShellManager.onCoreChanged()
             }
             Spacer(Modifier.height(6.dp))
             Text("Auto uses Root › Shizuku › LibADB, whichever is granted.", color = GS.Dim, fontSize = 11.sp)
         }
 
-        GlassCard(Modifier.fillMaxWidth(), corner = 24.dp) {
-            SectionTitle("Session")
+        GlassCard(Modifier.fillMaxWidth(), corner = 20.dp) {
+            SectionTitle("Session", accent = GS.Amber)
             ToggleRow("Auto-off when game is in background", "Turns features off after 30s outside the game (default: only when the game is closed).", autoBg) {
                 autoBg = it; Prefs.autoStopBackground = it
             }
             ToggleRow("Visual effects", "Animated background, glow and sparks. Turn off on low-end devices.", fx) { Prefs.setEffects(it) }
         }
 
-        GlassCard(Modifier.fillMaxWidth(), corner = 24.dp) {
-            SectionTitle("Tools")
+        GlassCard(Modifier.fillMaxWidth(), corner = 20.dp) {
+            SectionTitle("Tools", accent = GS.Blue)
             SettingAction("Shell console", "Run any command through the active core") { console = true }
             SettingAction("LibADB / Wireless debugging", "Pair, connect or disconnect") { adb = true }
+            if (com.zy.gamespace.ads.RewardAds.privacyOptionsRequired(ctx)) SettingAction("Ad privacy options", "Review or change your ad consent") {
+                ctx.findActivity()?.let { com.zy.gamespace.ads.RewardAds.showPrivacyOptions(it) }
+            }
             SettingAction("Emergency restore", "Undo any leftover tweaks + reset resolution/density") {
                 scope.launch {
                     val sh = ShellManager.shell()
@@ -496,8 +496,8 @@ private fun SettingsScreen() {
             }
         }
 
-        GlassCard(Modifier.fillMaxWidth(), corner = 24.dp) {
-            SectionTitle("About")
+        GlassCard(Modifier.fillMaxWidth(), corner = 20.dp) {
+            SectionTitle("About", accent = GS.Dim)
             Text("Game Space ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • Player ${Prefs.playerId}", color = GS.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text(
                 "Tweaks are applied only while your game runs and restored automatically when it closes. Results depend on your device and Android version.",

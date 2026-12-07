@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicBoolean
 import rikka.shizuku.Shizuku
 
 data class CoreStatus(
@@ -31,6 +32,7 @@ data class CoreStatus(
     val adbBusy: Boolean = false,
     val adbMessage: String? = null,
     val active: Backend? = null,
+    val checking: Boolean = false,
     val activeIsRoot: Boolean = false,
 ) {
     val shizukuReady get() = shizukuRunning && shizukuGranted
@@ -103,6 +105,55 @@ object ShellManager {
         _status.update {
             it.copy(shizukuInstalled = installed || running, shizukuRunning = running, shizukuGranted = granted, shizukuUid = uid, shizukuOld = old)
         }
+    }
+
+    private val rechecking = AtomicBoolean(false)
+
+    /**
+     * Re-validates every core when a screen comes back to the foreground: re-reads Shizuku, re-tests root,
+     * reconnects LibADB if its connection dropped, and makes sure the active shell really answers.
+     * Without this a shell that died while the app was in the background looked "granted" but did nothing.
+     */
+    fun recheck() {
+        if (!::app.isInitialized) return
+        refreshShizuku()
+        if (!rechecking.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                _status.update { it.copy(checking = true) }
+                if (Prefs.rootAllowed && !_status.value.rootGranted && !_status.value.rootBusy) {
+                    val ok = RootShell.test()
+                    _status.update { it.copy(rootGranted = ok) }
+                }
+                if (!probe()) {
+                    // The shell is dead or its core went away: drop it and try every core again.
+                    lock.withLock { shell?.close(); shell = null }
+                    val st = _status.value
+                    if (st.adbConnected) _status.update { it.copy(adbSerial = null) }
+                    if (st.adbBundled && Prefs.adbPaired && !st.adbBusy) {
+                        val serial = AdbManager.autoConnect(app, Prefs.adbLastPort)
+                        serial?.substringAfterLast(':')?.toIntOrNull()?.let { Prefs.adbLastPort = it }
+                        _status.update { it.copy(adbSerial = serial) }
+                    }
+                    if (Prefs.rootAllowed && st.rootGranted) {
+                        _status.update { it.copy(rootGranted = RootShell.test()) }
+                    }
+                    probe()
+                }
+                shell()?.let { FeatureEngine.recoverPending(it) }
+            } catch (_: Throwable) {
+            } finally {
+                _status.update { it.copy(checking = false) }
+                rechecking.set(false)
+            }
+        }
+    }
+
+    /** True when a shell for a granted core opens and answers a trivial command. */
+    private suspend fun probe(): Boolean {
+        if (!_status.value.anyGranted) return false
+        val sh = shell() ?: return false
+        return sh.exec("echo ok", 6_000).out.contains("ok")
     }
 
     /** Opens Shizuku / Play Store when needed, otherwise shows the Shizuku permission dialog. */

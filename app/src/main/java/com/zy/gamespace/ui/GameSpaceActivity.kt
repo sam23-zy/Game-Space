@@ -98,6 +98,7 @@ class GameSpaceActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalEffects provides fx) {
                     GameSpaceRoot(
                         startPage = Page.entries.firstOrNull { it.name == intent?.getStringExtra(EXTRA_PAGE) } ?: Page.GAMES,
+                        startTexture = intent?.getStringExtra(EXTRA_PAGE) == "TEXTURE",
                         autoRun = autoRun.value, onAutoRunHandled = { autoRun.value = null },
                         onExit = { finish() },
                         onHome = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)) },
@@ -117,7 +118,7 @@ class GameSpaceActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        ShellManager.refreshShizuku()
+        ShellManager.recheck()
         Stamina.refresh()
     }
 
@@ -127,12 +128,11 @@ class GameSpaceActivity : ComponentActivity() {
     }
 }
 
-enum class Page(val icon: Int, val label: String) {
-    GAMES(R.drawable.ic_nav_game, "Games"),
-    PERFORMANCE(R.drawable.ic_nav_perf, "Performance"),
-    BATTERY(R.drawable.ic_nav_battery, "Battery"),
-    TUNE(R.drawable.ic_nav_tune, "Tuning"),
-    TEXTURE(R.drawable.ic_nav_texture, "Texture"),
+enum class Page(val icon: Int, val label: String, val color: Color) {
+    GAMES(R.drawable.ic_nav_game, "Games", GS.RedSoft),
+    PERFORMANCE(R.drawable.ic_nav_perf, "Performance", GS.Cyan),
+    BATTERY(R.drawable.ic_nav_battery, "Battery", GS.Green),
+    TUNE(R.drawable.ic_nav_tune, "Tuning", GS.Violet),
 }
 
 /** Rolling 60-second history of the main metrics. */
@@ -160,7 +160,7 @@ class History {
 }
 
 @Composable
-private fun GameSpaceRoot(startPage: Page, autoRun: String?, onAutoRunHandled: () -> Unit, onExit: () -> Unit, onHome: () -> Unit, onAddGames: () -> Unit) {
+private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: String?, onAutoRunHandled: () -> Unit, onExit: () -> Unit, onHome: () -> Unit, onAddGames: () -> Unit) {
     val ctx = LocalContext.current
     val games by Prefs.games.collectAsState()
     val core by ShellManager.status.collectAsState()
@@ -169,6 +169,15 @@ private fun GameSpaceRoot(startPage: Page, autoRun: String?, onAutoRunHandled: (
     val last by Prefs.lastGameFlow.collectAsState()
     var selected by remember { mutableStateOf(last?.takeIf { it in games } ?: games.firstOrNull()) }
     var page by remember { mutableStateOf(startPage) }
+    var textureOpen by remember { mutableStateOf(startTexture) }
+    var staminaOpen by remember { mutableStateOf(false) }
+    var coreAsk by remember { mutableStateOf(false) }
+    var adbOpen by remember { mutableStateOf(false) }
+    // Every time Game Space comes back, re-validate the core; if none answers, ask for it again.
+    LaunchedEffect(core.anyGranted, core.checking) {
+        if (core.anyGranted) coreAsk = false
+        else if (!core.checking) { delay(400); if (!ShellManager.status.value.anyGranted && !ShellManager.status.value.checking) coreAsk = true }
+    }
     var pendingLaunch by remember { mutableStateOf<String?>(null) }
     var stats by remember { mutableStateOf(Stats()) }
     val history = remember { History() }
@@ -199,13 +208,15 @@ private fun GameSpaceRoot(startPage: Page, autoRun: String?, onAutoRunHandled: (
     fun runGame(pkg: String?) {
         if (pkg == null) return ctx.toast("Add a game first")
         if (!core.anyGranted) {
-            ctx.toast("Grant Shizuku, Root or LibADB first"); onHome(); return
+            coreAsk = true; return
         }
         val s = session
         if (s is SessionState.Active && s.pkg == pkg) {
             AppRepo.launch(ctx, pkg); return
         }
-        if (!Stamina.refresh().canRun) return ctx.toast("Not enough stamina • +1 in ${Stamina.fmt(stamina.nextInMs)}")
+        if (!Stamina.refresh().canRun) {
+            staminaOpen = true; return
+        }
         Prefs.lastGame = pkg
         pendingLaunch = pkg
         GameBoostService.start(ctx, pkg)
@@ -231,13 +242,27 @@ private fun GameSpaceRoot(startPage: Page, autoRun: String?, onAutoRunHandled: (
                         Page.GAMES -> GamesPage(
                             games, selected, stats, session, stamina.value, stamina.max, stamina.canRun, core.anyGranted, compact,
                             onSelect = { selected = it }, onRun = { runGame(selected) }, onStop = { GameBoostService.stop(ctx) },
-                            onTexture = { page = Page.TEXTURE }, onAddGames = onAddGames,
+                            onTexture = { textureOpen = true }, onAddGames = onAddGames, onStamina = { staminaOpen = true },
                         )
                         Page.PERFORMANCE -> PerformancePage(stats, history, games.toSet(), core.anyGranted)
                         Page.BATTERY -> BatteryPage(stats, history, selected, session)
                         Page.TUNE -> TunePage(games, selected, { selected = it }, core, stamina.value, stamina.max)
-                        Page.TEXTURE -> TexturePage(games, selected, { selected = it }, onBack = { page = Page.GAMES })
                     }
+                }
+            }
+        }
+
+        // Light Texture: its own full page on top of Game Space, opened only from Select Game.
+        AnimatedVisibility(
+            textureOpen,
+            enter = fadeIn() + androidx.compose.animation.slideInVertically { it / 6 },
+            exit = fadeOut() + androidx.compose.animation.slideOutVertically { it / 6 },
+        ) {
+            androidx.activity.compose.BackHandler { textureOpen = false }
+            Box(Modifier.fillMaxSize().background(GS.Bg).clickable(enabled = true, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {}) {
+                SpaceBackground()
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 18.dp, vertical = 12.dp)) {
+                    TexturePage(games, selected, { selected = it }, onBack = { textureOpen = false })
                 }
             }
         }
@@ -260,39 +285,60 @@ private fun GameSpaceRoot(startPage: Page, autoRun: String?, onAutoRunHandled: (
             }
         }
     }
+    if (coreAsk && !adbOpen) CoreAskDialog(core, onAdb = { adbOpen = true }, onDismiss = { coreAsk = false })
+    if (adbOpen) AdbDialog { adbOpen = false }
+    if (staminaOpen) StaminaDialog { staminaOpen = false }
+}
+
+@Composable
+private fun CoreAskDialog(core: com.zy.gamespace.shell.CoreStatus, onAdb: () -> Unit, onDismiss: () -> Unit) {
+    GlassDialog(onDismiss, "Core permission needed") {
+        Text(
+            "Game Space could not reach Shizuku, Root or LibADB. Grant one again to use the features.",
+            color = GS.Dim, fontSize = 12.sp, lineHeight = 17.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        CorePermissionCards(core, true, onAdb)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            SmallButton("CHECK AGAIN", primary = false) { ShellManager.recheck() }
+            Spacer(Modifier.width(8.dp))
+            SmallButton("LATER", primary = false, onClick = onDismiss)
+        }
+    }
 }
 
 @Composable
 private fun Rail(page: Page, onPage: (Page) -> Unit, onPower: () -> Unit, active: Boolean) {
     Column(
-        Modifier.fillMaxHeight().width(84.dp)
+        Modifier.fillMaxHeight().width(74.dp)
             .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .45f), Color.Black.copy(alpha = .15f))))
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(52.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF2A0A12), Color.Black)))
-                .border(1.dp, GS.Red.copy(alpha = .5f), CircleShape),
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(GS.Violet.copy(alpha = .35f), GS.Red.copy(alpha = .35f))))
+                .border(1.dp, Color.White.copy(alpha = .15f), RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
-        ) { Image(painterResource(R.drawable.ic_logo), null, Modifier.size(width = 30.dp, height = 22.dp)) }
+        ) { Image(painterResource(R.drawable.ic_logo), null, Modifier.size(width = 24.dp, height = 18.dp)) }
         Spacer(Modifier.height(10.dp))
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).vScroll(),
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Page.entries.forEach { p ->
                 val sel = p == page
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(3.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(if (sel) GS.Red else Color.Transparent))
+                    Box(Modifier.width(3.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(if (sel) p.color else Color.Transparent))
                     Spacer(Modifier.width(7.dp))
                     Box(
-                        Modifier.size(width = 56.dp, height = 46.dp).clip(RoundedCornerShape(16.dp))
-                            .background(if (sel) GS.Red.copy(alpha = .18f) else Color.Transparent)
+                        Modifier.size(width = 50.dp, height = 42.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (sel) p.color.copy(alpha = .16f) else Color.Transparent)
                             .clickable { onPage(p) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(painterResource(p.icon), p.label, tint = if (sel) GS.RedSoft else GS.Dim, modifier = Modifier.size(24.dp))
+                        Icon(painterResource(p.icon), p.label, tint = if (sel) p.color else GS.Dim, modifier = Modifier.size(21.dp))
                     }
                     Spacer(Modifier.width(10.dp))
                 }
@@ -300,7 +346,7 @@ private fun Rail(page: Page, onPage: (Page) -> Unit, onPower: () -> Unit, active
         }
         Spacer(Modifier.height(8.dp))
         Box(
-            Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = .06f))
+            Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = .06f))
                 .border(1.dp, if (active) GS.Green.copy(alpha = .6f) else Color.White.copy(alpha = .1f), CircleShape)
                 .clickable(onClick = onPower),
             contentAlignment = Alignment.Center,
@@ -313,7 +359,7 @@ private fun Rail(page: Page, onPage: (Page) -> Unit, onPower: () -> Unit, active
 @Composable
 private fun GamesPage(
     games: List<String>, selected: String?, s: Stats, session: SessionState, stamina: Int, max: Int, canRun: Boolean, coreOk: Boolean, compact: Boolean,
-    onSelect: (String) -> Unit, onRun: () -> Unit, onStop: () -> Unit, onTexture: () -> Unit, onAddGames: () -> Unit,
+    onSelect: (String) -> Unit, onRun: () -> Unit, onStop: () -> Unit, onTexture: () -> Unit, onAddGames: () -> Unit, onStamina: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val playtime by Prefs.playtime.collectAsState()
@@ -326,12 +372,13 @@ private fun GamesPage(
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.Top) {
             PageHeader("Game Space", "Select Game", Modifier.weight(1f))
-            TopStatus(stamina, max)
+            TopStatus(stamina, max, onStamina = onStamina)
         }
         Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val cardW = (maxHeight * 1.35f).coerceAtMost(maxWidth * 0.8f)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
+            val cardW = (maxHeight * 1.05f).coerceAtMost(maxWidth * 0.55f)
+            val ls = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyRow(state = ls, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize().lazyFade(ls, horizontal = true)) {
                 items(games, key = { it }) { pkg ->
                     GameCover(
                         pkg, Modifier.width(cardW).fillMaxHeight(), selected = pkg == selected,
@@ -343,12 +390,12 @@ private fun GamesPage(
                 item {
                     Box(
                         Modifier.width(if (games.isEmpty()) cardW else 120.dp).fillMaxHeight().clip(RoundedCornerShape(22.dp))
-                            .border(1.dp, GS.Red.copy(alpha = .45f), RoundedCornerShape(22.dp))
-                            .background(GS.Red.copy(alpha = .05f)).clickable(onClick = onAddGames),
+                            .border(1.dp, GS.Cyan.copy(alpha = .4f), RoundedCornerShape(22.dp))
+                            .background(GS.Cyan.copy(alpha = .05f)).clickable(onClick = onAddGames),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Filled.Add, null, tint = GS.Red, modifier = Modifier.size(30.dp))
+                            Icon(Icons.Filled.Add, null, tint = GS.Cyan, modifier = Modifier.size(26.dp))
                             Text(if (games.isEmpty()) "Add your games" else "Add", color = GS.Dim, fontSize = 12.sp)
                         }
                     }
@@ -374,36 +421,44 @@ private fun GamesPage(
         Box {
             GlassCard(Modifier.fillMaxWidth(), corner = 22.dp, padding = PaddingValues(horizontal = 12.dp, vertical = if (compact) 8.dp else 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).hScroll(), verticalAlignment = Alignment.CenterVertically) {
                         val t = s.cpuTemp ?: s.batTemp
-                        StripStat("Temp", "%.1f°C".format(t), if (t >= 45) GS.Red else GS.Text)
-                        StripStat("CPU", s.cpuMhz?.let { "%.2f GHz".format(it / 1000f) } ?: "--")
+                        StripStat("Temp", "%.1f°C".format(t), if (t >= 45) GS.Red else if (t >= 40) GS.Amber else GS.Text)
+                        StripStat("CPU", s.cpuMhz?.let { "%.2f GHz".format(it / 1000f) } ?: "--", GS.Cyan)
                         StripStat("Ping", s.ping?.let { "$it ms" } ?: "--", when {
                             s.ping == null -> GS.Text
                             s.ping < 60 -> GS.Green
                             s.ping < 120 -> GS.Amber
                             else -> GS.Red
                         })
-                        StripStat("Performance", s.perfIndex?.let { "$it%" } ?: "--", GS.RedSoft)
-                        StripStat("Battery", "${s.battery}%", if (s.battery <= 15) GS.Red else GS.Text, last = true)
+                        StripStat("Score", s.perfIndex?.let { "$it%" } ?: "--", GS.Violet)
+                        StripStat("Battery", "${s.battery}%", if (s.battery <= 15) GS.Red else GS.Green, last = true)
                     }
                     Spacer(Modifier.width(10.dp))
                     val ltOn = selSettings.containsKey("light_texture")
                     Row(
                         Modifier.height(btnH).clip(RoundedCornerShape(16.dp))
-                            .background(if (ltOn) GS.Red.copy(alpha = .15f) else Color.White.copy(alpha = .04f))
-                            .border(1.5.dp, GS.Red.copy(alpha = if (ltOn) .9f else .45f), RoundedCornerShape(16.dp))
+                            .background(if (ltOn) GS.Violet.copy(alpha = .16f) else Color.White.copy(alpha = .04f))
+                            .border(1.dp, GS.Violet.copy(alpha = if (ltOn) .9f else .45f), RoundedCornerShape(16.dp))
                             .clickable {
                                 tip = false; Prefs.textureTipSeen = true; onTexture()
                             }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(painterResource(R.drawable.ic_nav_texture), null, tint = GS.RedSoft, modifier = Modifier.size(20.dp))
+                        Icon(painterResource(R.drawable.ic_nav_texture), null, tint = GS.Violet, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Column {
-                            Text("Light Texture", color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            if (ltOn) Text(Features.TEXTURE_LEVELS.firstOrNull { it.value == selSettings["light_texture"] }?.label ?: "", color = GS.RedSoft, fontSize = 10.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Light Texture", color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                if (tip) {
+                                    Spacer(Modifier.width(5.dp)); Pill("NEW", GS.Amber)
+                                }
+                            }
+                            Text(
+                                if (ltOn) Features.TEXTURE_LEVELS.firstOrNull { it.value == selSettings["light_texture"] }?.label ?: "" else "Off • tap to set",
+                                color = if (ltOn) GS.Violet else GS.Dim, fontSize = 10.sp,
+                            )
                         }
                     }
                     Spacer(Modifier.width(10.dp))
@@ -412,22 +467,9 @@ private fun GamesPage(
                         !coreOk -> GlowButton("SETUP CORE", height = btnH, onClick = onRun)
                         active != null && active.pkg == selected -> GlowButton("OPEN", sub = label, icon = Icons.Filled.PlayArrow, height = btnH, onClick = onRun)
                         else -> GlowButton(
-                            label.take(16), sub = "⚡ ${Stamina.COST} stamina", icon = Icons.Filled.PlayArrow,
-                            height = btnH, enabled = selected != null && canRun, onClick = onRun,
+                            label.take(16), sub = if (canRun) "⚡ ${Stamina.COST} stamina" else "Low stamina • get more", icon = Icons.Filled.PlayArrow,
+                            height = btnH, enabled = selected != null, onClick = onRun,
                         )
-                    }
-                }
-            }
-            if (tip && selected != null) {
-                Box(Modifier.align(Alignment.TopEnd).padding(end = 150.dp).offset(y = (-58).dp)) {
-                    GlassCard(highlight = true, padding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("New! Try Light Texture", color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Spacer(Modifier.width(12.dp))
-                            SmallButton("OK") {
-                                tip = false; Prefs.textureTipSeen = true
-                            }
-                        }
                     }
                 }
             }
@@ -440,7 +482,7 @@ private fun StripStat(label: String, value: String, color: Color = GS.Text, last
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.padding(horizontal = 10.dp)) {
             Text(label.uppercase(), color = GS.Dim, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-            Text(value, color = color, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            Text(value, color = color, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
         }
         if (!last) Box(Modifier.width(1.dp).height(30.dp).background(Color.White.copy(alpha = .08f)))
     }

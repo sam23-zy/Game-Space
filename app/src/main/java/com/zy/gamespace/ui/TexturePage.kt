@@ -114,7 +114,7 @@ fun TexturePage(games: List<String>, selected: String?, onSelect: (String) -> Un
                 contentAlignment = Alignment.Center,
             ) { Text("←", color = GS.Text, fontSize = 20.sp) }
             Spacer(Modifier.width(10.dp))
-            Segmented(listOf("0" to "Texture", "1" to "Lite Mode"), tab.toString(), Modifier.width(300.dp)) { tab = it.toInt() }
+            Segmented(listOf("0" to "Texture", "1" to "Lite Mode"), tab.toString(), Modifier.width(300.dp), accent = GS.Violet) { tab = it.toInt() }
             Spacer(Modifier.weight(1f))
             GamePicker(games, selected, onSelect)
         }
@@ -123,7 +123,7 @@ fun TexturePage(games: List<String>, selected: String?, onSelect: (String) -> Un
             // ---- preview + per-game enable ----
             Column(Modifier.weight(0.42f).fillMaxHeight()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(22.dp)).border(1.dp, GS.Red.copy(alpha = .4f), RoundedCornerShape(22.dp))) {
+                    Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(22.dp)).border(1.dp, GS.Violet.copy(alpha = .5f), RoundedCornerShape(22.dp))) {
                         val level = if (tab == 0) (if (draft.enabled) draft.level else 0) else if (draft.lite) (if (draft.scale < 0.6f) 2 else if (draft.scale < 0.95f) 1 else 0) else 0
                         TexturePreviewImage(level, draft.sharp && tab == 0, draft.steps && tab == 0, Modifier.fillMaxSize())
                         Text(
@@ -150,7 +150,7 @@ fun TexturePage(games: List<String>, selected: String?, onSelect: (String) -> Un
             }
             // ---- controls ----
             Column(Modifier.weight(0.58f).fillMaxHeight()) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f).vScroll()) {
                     if (tab == 0) TextureControls(draft, angle, supported) { draft = it } else LiteControls(draft) { draft = it }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -163,7 +163,7 @@ fun TexturePage(games: List<String>, selected: String?, onSelect: (String) -> Un
                             },
                         contentAlignment = Alignment.Center,
                     ) { Text("↺ Reset to original", color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
-                    GlowButton("SAVE", Modifier.weight(0.62f), height = 52.dp, enabled = selected != null, onClick = ::save)
+                    GlowButton("SAVE", Modifier.weight(0.62f), height = 48.dp, enabled = selected != null, colors = listOf(Color(0xFF5B3FD9), GS.Violet, Color(0xFFC3B2FF)), onClick = ::save)
                 }
             }
         }
@@ -178,7 +178,7 @@ private fun TextureControls(d: Draft, angle: Boolean, supported: Boolean, onChan
     Spacer(Modifier.height(6.dp))
     Segmented(
         listOf("smooth" to "Smooth", "retro" to "Retro", "blocky" to "Full Blocky", "custom" to "Custom"), if (on) d.preset else null, enabled = supported,
-    ) {
+     accent = GS.Violet) {
         when (it) {
             "smooth" -> upd(d.copy(level = 1, sharp = false, steps = false))
             "retro" -> upd(d.copy(level = 2, sharp = true, steps = false))
@@ -189,12 +189,12 @@ private fun TextureControls(d: Draft, angle: Boolean, supported: Boolean, onChan
     Spacer(Modifier.height(14.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Texture detail", color = GS.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(if (on) Features.TEXTURE_LEVELS[d.level].label else "Original", color = GS.RedSoft, fontWeight = FontWeight.Bold)
+        Text(if (on) Features.TEXTURE_LEVELS[d.level].label else "Original", color = GS.Violet, fontWeight = FontWeight.Bold)
     }
     RedSlider((if (on) d.level else 0).toFloat(), { v ->
         val l = v.toInt()
         onChange(if (l == 0) d.copy(enabled = false) else d.copy(enabled = true, level = l))
-    }, 0f..4f, steps = 3, enabled = supported)
+    }, 0f..4f, steps = 3, enabled = supported, accent = GS.Violet)
     Row(Modifier.fillMaxWidth()) {
         Features.TEXTURE_LEVELS.forEach {
             Text(
@@ -230,13 +230,13 @@ private fun LiteControls(d: Draft, onChange: (Draft) -> Unit) {
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Render scale", color = GS.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text("${(d.scale * 100).toInt()}%", color = GS.RedSoft, fontWeight = FontWeight.Bold)
+        Text("${(d.scale * 100).toInt()}%", color = GS.Violet, fontWeight = FontWeight.Bold)
     }
-    RedSlider(d.scale, { upd(d.copy(scale = it)) }, 0.5f..1f, steps = 9)
+    RedSlider(d.scale, { upd(d.copy(scale = it)) }, 0.5f..1f, steps = 9, accent = GS.Violet)
     Spacer(Modifier.height(10.dp))
     Text("FPS cap" + if (Build.VERSION.SDK_INT < 33) " (Android 13+)" else "", color = GS.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(6.dp))
-    Segmented(listOf("30" to "30", "45" to "45", "60" to "60", "max" to "Max"), d.fps ?: "max", enabled = Build.VERSION.SDK_INT >= 33) {
+    Segmented(listOf("30" to "30", "45" to "45", "60" to "60", "max" to "Max"), d.fps ?: "max", enabled = Build.VERSION.SDK_INT >= 33, accent = GS.Violet) {
         upd(d.copy(fps = it.takeIf { v -> v != "max" }))
     }
     Spacer(Modifier.height(12.dp))

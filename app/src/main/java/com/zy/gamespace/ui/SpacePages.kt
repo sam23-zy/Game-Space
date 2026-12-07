@@ -78,10 +78,10 @@ fun PerformancePage(s: Stats, h: History, games: Set<String>, coreOk: Boolean) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassCard(Modifier.weight(0.6f).fillMaxHeight(), corner = 24.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricBox("CPU", s.cpu?.let { "$it%" } ?: s.cpuMhz?.let { "${it}MHz" } ?: "—", Modifier.weight(1f), selected = metric == "CPU") { metric = "CPU" }
-                    MetricBox("GPU", s.gpu?.let { "$it%" } ?: "N/A", Modifier.weight(1f), selected = metric == "GPU") { metric = "GPU" }
-                    MetricBox("RAM", "${s.ramPct}%", Modifier.weight(1f), selected = metric == "RAM") { metric = "RAM" }
-                    MetricBox("FPS", s.fps?.toString() ?: "${com.zy.gamespace.feature.FeatureEngine.maxRefresh(ctx).toInt()} Hz", Modifier.weight(1f), selected = metric == "FPS") { metric = "FPS" }
+                    MetricBox("CPU", s.cpu?.let { "$it%" } ?: s.cpuMhz?.let { "${it}MHz" } ?: "—", Modifier.weight(1f), GS.RedSoft, metric == "CPU", GS.RedSoft) { metric = "CPU" }
+                    MetricBox("GPU", s.gpu?.let { "$it%" } ?: "N/A", Modifier.weight(1f), GS.Violet, metric == "GPU", GS.Violet) { metric = "GPU" }
+                    MetricBox("RAM", "${s.ramPct}%", Modifier.weight(1f), GS.Cyan, metric == "RAM", GS.Cyan) { metric = "RAM" }
+                    MetricBox("FPS", s.fps?.toString() ?: "${com.zy.gamespace.feature.FeatureEngine.maxRefresh(ctx).toInt()} Hz", Modifier.weight(1f), GS.Green, metric == "FPS", GS.Green) { metric = "FPS" }
                 }
                 Spacer(Modifier.height(10.dp))
                 Box(
@@ -93,7 +93,8 @@ fun PerformancePage(s: Stats, h: History, games: Set<String>, coreOk: Boolean) {
                         "FPS" -> h.fps to 144f
                         else -> h.cpu to 100f
                     }
-                    LineChart(list.toList(), max, Modifier.fillMaxSize().padding(bottom = 16.dp))
+                    val chartColor = when (metric) { "GPU" -> GS.Violet; "RAM" -> GS.Cyan; "FPS" -> GS.Green; else -> GS.RedSoft }
+                    LineChart(list.toList(), max, Modifier.fillMaxSize().padding(bottom = 16.dp), chartColor)
                     if (list.isEmpty()) Text(
                         if (coreOk) "Collecting…" else "Grant a core permission to read $metric",
                         color = GS.Faint, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center),
@@ -109,7 +110,7 @@ fun PerformancePage(s: Stats, h: History, games: Set<String>, coreOk: Boolean) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlowButton("CLEAR RAM", Modifier.weight(1f), height = 46.dp, enabled = coreOk && !busy) {
+                    GlowButton("CLEAR RAM", Modifier.weight(1f), height = 42.dp, enabled = coreOk && !busy, colors = listOf(Color(0xFF1B7FA3), GS.Cyan, Color(0xFF7CEBFF))) {
                         busy = true
                         scope.launch {
                             val before = s.ramUsedMb
@@ -126,7 +127,7 @@ fun PerformancePage(s: Stats, h: History, games: Set<String>, coreOk: Boolean) {
                 Spacer(Modifier.height(8.dp))
                 Text("HEAVY BACKGROUND APPS", color = GS.Dim, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f).vScroll()) {
                     val l = apps
                     when {
                         !coreOk -> Text("Needs Shizuku, Root or LibADB.", color = GS.Faint, fontSize = 12.sp)
@@ -185,10 +186,10 @@ fun BatteryPage(s: Stats, h: History, selected: String?, session: SessionState) 
         Row(verticalAlignment = Alignment.Top) {
             PageHeader("Game Space", "Battery", Modifier.weight(1f))
             Row(
-                Modifier.clip(RoundedCornerShape(20.dp)).border(1.dp, GS.Red.copy(alpha = .4f), RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.clip(RoundedCornerShape(20.dp)).border(1.dp, GS.Green.copy(alpha = .4f), RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ic_nav_battery), null, tint = GS.RedSoft, modifier = Modifier.size(16.dp))
+                Icon(painterResource(R.drawable.ic_nav_battery), null, tint = GS.Green, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(if (s.charging) "Charging" else "On battery", color = GS.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
@@ -196,11 +197,11 @@ fun BatteryPage(s: Stats, h: History, selected: String?, session: SessionState) 
         Spacer(Modifier.height(12.dp))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassCard(Modifier.weight(0.6f).fillMaxHeight(), corner = 24.dp) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.vScroll()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BatteryGlyph(s.battery, s.charging)
                         Spacer(Modifier.width(14.dp))
-                        Text("${s.battery}", color = GS.Text, fontSize = 48.sp, fontWeight = FontWeight.Black)
+                        Text("${s.battery}", color = GS.Text, fontSize = 40.sp, fontWeight = FontWeight.Black)
                         Text("%", color = GS.Dim, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp))
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.End) {
@@ -289,12 +290,12 @@ private fun BatteryGlyph(level: Int, charging: Boolean) {
     Canvas(Modifier.size(width = 74.dp, height = 40.dp)) {
         val stroke = 3.dp.toPx()
         val bodyW = size.width - 7.dp.toPx()
-        drawRoundRect(GS.RedSoft, Offset(stroke / 2, stroke / 2), Size(bodyW - stroke, size.height - stroke), CornerRadius(8.dp.toPx()), style = Stroke(stroke))
-        drawRoundRect(GS.RedSoft, Offset(bodyW + 1.dp.toPx(), size.height * 0.32f), Size(5.dp.toPx(), size.height * 0.36f), CornerRadius(2.dp.toPx()))
+        drawRoundRect(GS.Text.copy(alpha = .7f), Offset(stroke / 2, stroke / 2), Size(bodyW - stroke, size.height - stroke), CornerRadius(8.dp.toPx()), style = Stroke(stroke))
+        drawRoundRect(GS.Text.copy(alpha = .7f), Offset(bodyW + 1.dp.toPx(), size.height * 0.32f), Size(5.dp.toPx(), size.height * 0.36f), CornerRadius(2.dp.toPx()))
         val pad = 6.dp.toPx()
         val fillW = (bodyW - 2 * pad) * (level / 100f).coerceIn(0.03f, 1f)
         drawRoundRect(
-            Brush.horizontalGradient(listOf(if (level <= 15) GS.Red else GS.RedDeep, if (charging) GS.Green else GS.RedSoft)),
+            Brush.horizontalGradient(if (level <= 15) listOf(GS.RedDeep, GS.Red) else listOf(Color(0xFF1FA870), if (charging) GS.Cyan else GS.Green)),
             Offset(pad, pad), Size(fillW, size.height - 2 * pad), CornerRadius(4.dp.toPx()),
         )
     }

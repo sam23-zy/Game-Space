@@ -50,6 +50,17 @@ object Stamina {
         return true
     }
 
+    /** Reward for watching an ad. */
+    const val AD_REWARD = 30
+
+    @Synchronized
+    fun add(amount: Int) {
+        val s = refresh()
+        Prefs.stamina = (s.value + amount).coerceAtMost(MAX)
+        if (Prefs.stamina >= MAX) Prefs.staminaTs = System.currentTimeMillis()
+        refresh()
+    }
+
     fun fmt(ms: Long): String {
         val total = ms / 1000
         val h = total / 3600

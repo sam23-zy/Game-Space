@@ -66,19 +66,16 @@ jobs:
           echo "GS_VERSION_NAME=$V" >> "$GITHUB_ENV"
           echo "GS_VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
 
-      - name: Build release APKs
-        run: ./gradlew --no-daemon assembleRelease
+      - name: Build APK + AAB
+        env:
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_REWARDED_ID: ${{ vars.ADMOB_REWARDED_ID }}
+        run: ./gradlew --no-daemon assembleRelease bundleRelease
 
-      - name: Build Play Store bundle (AAB)
-        run: ./gradlew --no-daemon bundleRelease -PnoSplits
-
-      - name: Collect outputs
+      - name: Collect outputs (1 installable APK + 1 Play Store AAB)
         run: |
           mkdir -p dist
-          for f in app/build/outputs/apk/release/*.apk; do
-            n=$(basename "$f" .apk); n=${n#app-}; n=${n%-release}
-            cp "$f" "dist/GameSpace-${GS_VERSION_NAME}-${n}.apk"
-          done
+          cp app/build/outputs/apk/release/app-release.apk "dist/GameSpace-${GS_VERSION_NAME}.apk"
           cp app/build/outputs/bundle/release/app-release.aab "dist/GameSpace-${GS_VERSION_NAME}.aab"
           ls -la dist
           if [ -z "$KEYSTORE_BASE64" ]; then echo "::notice::Signed with the debug key (add KEYSTORE_* secrets for Play Store signing)"; fi

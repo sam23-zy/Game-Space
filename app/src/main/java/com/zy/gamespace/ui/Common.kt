@@ -91,18 +91,18 @@ fun GlassField(value: String, onChange: (String) -> Unit, hint: String, modifier
 
 @Composable
 fun GlassDialog(onDismiss: () -> Unit, title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) { GameSpaceTheme {
         Box(
             Modifier.padding(16.dp).widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xF21A080D), Color(0xF20B0407))))
+                .background(Brush.verticalGradient(listOf(Color(0xF5171520), Color(0xF50A0A10))))
         ) {
             GlassCard(Modifier.fillMaxWidth(), corner = 22.dp, padding = androidx.compose.foundation.layout.PaddingValues(18.dp)) {
                 Text(title, color = GS.Text, fontWeight = FontWeight.Black, fontSize = 17.sp, letterSpacing = 1.sp)
                 Spacer(Modifier.height(12.dp))
-                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) { content() }
+                Column(Modifier.heightIn(max = 480.dp).vScroll()) { content() }
             }
         }
-    }
+    } }
 }
 
 /** Status dot + text. */
@@ -219,7 +219,7 @@ fun AdbDialog(onDismiss: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         StatusLine(core.adbConnected, core.adbMessage ?: if (core.adbConnected) "Connected ${core.adbSerial}" else "Not connected", warn = core.adbBusy)
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.hScroll()) {
             SmallButton("PAIR VIA NOTIFICATION") {
                 AdbPairService.start(ctx)
                 openDevOptions(ctx)
@@ -283,7 +283,7 @@ fun ConsoleDialog(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val quick = listOf("getprop ro.product.model", "dumpsys battery", "cmd game list-modes", "wm size", "settings list global", "id")
     GlassDialog(onDismiss, "Shell Console • ${core.active?.label ?: "no core"}") {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.hScroll()) {
             quick.forEach { q -> SmallButton(q, primary = false) { cmd = q } }
         }
         Spacer(Modifier.height(8.dp))
@@ -302,7 +302,7 @@ fun ConsoleDialog(onDismiss: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         Box(
             Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 300.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = .5f))
-                .padding(10.dp).verticalScroll(rememberScrollState())
+                .padding(10.dp).vScroll()
         ) {
             Text(out.ifEmpty { "Output appears here" }, color = if (out.isEmpty()) GS.Faint else GS.Green, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp)
         }

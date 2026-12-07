@@ -32,6 +32,17 @@
         android:theme="@style/Theme.GameSpace"
         tools:targetApi="36">
 
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+        <!-- Init the ads SDK ourselves, off the main thread, only when an ad is needed -->
+        <meta-data
+            android:name="com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION"
+            android:value="true" />
+        <meta-data
+            android:name="com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING"
+            android:value="true" />
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

@@ -34,6 +34,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -59,22 +63,45 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 object GS {
-    val Bg = Color(0xFF07040A)
-    val Surface = Color(0xFF130709)
+    val Bg = Color(0xFF08080D)
+    val Surface = Color(0xFF12121A)
     val Red = Color(0xFFFF1E3C)
     val RedDeep = Color(0xFF9E0019)
     val RedSoft = Color(0xFFFF5C74)
-    val Text = Color(0xFFF7EEF0)
-    val Dim = Color(0xFFB09398)
-    val Faint = Color(0x66B09398)
-    val Green = Color(0xFF3DFF9A)
+    val Text = Color(0xFFF2F1F6)
+    val Dim = Color(0xFF9C9AAB)
+    val Faint = Color(0x669C9AAB)
+    val Green = Color(0xFF3DF2A0)
     val Amber = Color(0xFFFFB648)
+    /** Secondary accents so the UI is not red-only. */
+    val Cyan = Color(0xFF35D6F2)
+    val Violet = Color(0xFF9B7BFF)
+    val Blue = Color(0xFF4C8DFF)
+    val Line = Color(0x1AFFFFFF)
 }
 
 val LocalEffects = staticCompositionLocalOf { true }
 
+/**
+ * Everything is drawn a bit smaller than stock dp on phones so pages feel lighter and fit more,
+ * while tablets keep near-normal size.
+ */
 @Composable
 fun GameSpaceTheme(content: @Composable () -> Unit) {
+    val base = LocalDensity.current
+    val sw = LocalConfiguration.current.smallestScreenWidthDp
+    val k = when {
+        sw >= 600 -> 0.94f
+        sw >= 360 -> 0.86f
+        else -> 0.8f
+    }
+    CompositionLocalProvider(LocalDensity provides Density(base.density * k, base.fontScale.coerceAtMost(1.15f))) {
+        ThemeInner(content)
+    }
+}
+
+@Composable
+private fun ThemeInner(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = GS.Red, onPrimary = Color.White, secondary = GS.RedSoft,
@@ -97,13 +124,13 @@ fun SpaceBackground(modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
         val m = maxOf(w, h)
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF14060B), GS.Bg, Color(0xFF0C0306))))
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF110A12), GS.Bg, Color(0xFF07090F))))
         fun orb(cx: Float, cy: Float, r: Float, c: Color) =
             drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), center = Offset(cx, cy), radius = r), r, Offset(cx, cy))
         val a = (2 * PI * t).toFloat()
-        orb(w * (0.18f + 0.12f * sin(a)), h * (0.22f + 0.10f * cos(a)), m * 0.48f, GS.Red.copy(alpha = 0.20f))
-        orb(w * (0.85f + 0.08f * cos(a * 2)), h * (0.78f + 0.08f * sin(a)), m * 0.42f, GS.RedDeep.copy(alpha = 0.30f))
-        orb(w * (0.6f + 0.2f * sin(a + 2f)), h * (0.35f + 0.2f * cos(a * 1.5f)), m * 0.22f, GS.RedSoft.copy(alpha = 0.10f))
+        orb(w * (0.18f + 0.12f * sin(a)), h * (0.22f + 0.10f * cos(a)), m * 0.48f, GS.Red.copy(alpha = 0.16f))
+        orb(w * (0.85f + 0.08f * cos(a * 2)), h * (0.78f + 0.08f * sin(a)), m * 0.42f, GS.Violet.copy(alpha = 0.13f))
+        orb(w * (0.6f + 0.2f * sin(a + 2f)), h * (0.35f + 0.2f * cos(a * 1.5f)), m * 0.24f, GS.Cyan.copy(alpha = 0.07f))
         // grid
         val step = 46.dp.toPx()
         val gc = Color.White.copy(alpha = 0.025f)
@@ -117,16 +144,16 @@ fun SpaceBackground(modifier: Modifier = Modifier) {
         }
         if (fx) {
             // rising sparks
-            sparks.forEach { (sx, sy, sp) ->
+            sparks.forEachIndexed { i, (sx, sy, sp) ->
                 val p = (sy + t * 3f * sp) % 1f
                 val px = w * sx + sin((p * 8 + sx * 10).toDouble()).toFloat() * 12.dp.toPx()
                 val py = h * (1.05f - p * 1.1f)
-                drawCircle(GS.RedSoft.copy(alpha = 0.55f * sin(p * PI).toFloat()), (1.2f + sp * 1.4f).dp.toPx(), Offset(px, py))
+                drawCircle((if (i % 3 == 0) GS.Cyan else if (i % 3 == 1) GS.RedSoft else GS.Violet).copy(alpha = 0.5f * sin(p * PI).toFloat()), (1.2f + sp * 1.4f).dp.toPx(), Offset(px, py))
             }
             // scan sweep
             val sy = h * ((t * 5f) % 1f)
             drawRect(
-                Brush.verticalGradient(listOf(Color.Transparent, GS.Red.copy(alpha = 0.06f), Color.Transparent), startY = sy - 60.dp.toPx(), endY = sy + 60.dp.toPx()),
+                Brush.verticalGradient(listOf(Color.Transparent, GS.Violet.copy(alpha = 0.04f), Color.Transparent), startY = sy - 60.dp.toPx(), endY = sy + 60.dp.toPx()),
                 topLeft = Offset(0f, sy - 60.dp.toPx()), size = Size(w, 120.dp.toPx()),
             )
         }
@@ -155,26 +182,28 @@ fun GlassCard(
     corner: Dp = 18.dp,
     highlight: Boolean = false,
     padding: PaddingValues = PaddingValues(14.dp),
+    accent: Color = GS.Red,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(corner)
     Column(
         modifier
-            .glow(GS.Red, corner, if (highlight && LocalEffects.current) 1f else 0f)
+            .glow(accent, corner, if (highlight && LocalEffects.current) 1f else 0f)
             .clip(shape)
             .background(
                 Brush.linearGradient(
                     listOf(
-                        if (highlight) GS.Red.copy(alpha = .20f) else Color.White.copy(alpha = .075f),
+                        if (highlight) accent.copy(alpha = .18f) else Color.White.copy(alpha = .07f),
                         Color.White.copy(alpha = .02f),
-                        if (highlight) GS.Red.copy(alpha = .08f) else Color.White.copy(alpha = .035f),
+                        if (highlight) accent.copy(alpha = .07f) else Color.White.copy(alpha = .03f),
                     )
                 )
             )
             .border(
                 1.dp,
-                Brush.linearGradient(listOf(GS.Red.copy(alpha = if (highlight) .95f else .45f), Color.White.copy(alpha = .07f), GS.Red.copy(alpha = if (highlight) .5f else .18f))),
+                if (highlight) Brush.linearGradient(listOf(accent.copy(alpha = .9f), Color.White.copy(alpha = .07f), accent.copy(alpha = .45f)))
+                else Brush.linearGradient(listOf(Color.White.copy(alpha = .16f), Color.White.copy(alpha = .05f), Color.White.copy(alpha = .09f))),
                 shape,
             )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -192,6 +221,7 @@ fun GlowButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     height: Dp = 56.dp,
+    colors: List<Color> = listOf(GS.RedDeep, GS.Red, GS.RedSoft),
     onClick: () -> Unit,
 ) {
     val fx = LocalEffects.current
@@ -204,11 +234,11 @@ fun GlowButton(
         modifier
             .scale(if (pressed) 0.97f else 1f)
             .height(height)
-            .glow(GS.Red, height / 2, if (enabled && fx) pulse else 0f)
+            .glow(colors[colors.size / 2], height / 2, if (enabled && fx) pulse else 0f)
             .clip(shape)
             .background(
-                if (enabled) Brush.horizontalGradient(listOf(GS.RedDeep, GS.Red, GS.RedSoft))
-                else Brush.horizontalGradient(listOf(Color(0xFF2A1A1E), Color(0xFF3A2328)))
+                if (enabled) Brush.horizontalGradient(colors)
+                else Brush.horizontalGradient(listOf(Color(0xFF1E1D26), Color(0xFF2A2833)))
             )
             .border(1.dp, Color.White.copy(alpha = if (enabled) .30f else .08f), shape)
             .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
@@ -223,7 +253,7 @@ fun GlowButton(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text, color = Color.White.copy(alpha = if (enabled) 1f else .45f), fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    letterSpacing = 1.5.sp, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (sub != null) Text(sub, color = Color.White.copy(alpha = .75f), fontSize = 10.sp, maxLines = 1)
             }
@@ -238,7 +268,7 @@ fun SmallButton(text: String, modifier: Modifier = Modifier, primary: Boolean = 
         modifier
             .clip(shape)
             .background(if (primary && enabled) Brush.horizontalGradient(listOf(GS.RedDeep, GS.Red)) else Brush.horizontalGradient(listOf(Color.White.copy(alpha = .07f), Color.White.copy(alpha = .04f))))
-            .border(1.dp, if (primary) Color.White.copy(alpha = .2f) else GS.Red.copy(alpha = .4f), shape)
+            .border(1.dp, if (primary) Color.White.copy(alpha = .2f) else Color.White.copy(alpha = .14f), shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
@@ -254,15 +284,15 @@ fun NeonSwitch(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) ->
         modifier = Modifier.scale(0.82f),
         colors = SwitchDefaults.colors(
             checkedThumbColor = Color.White, checkedTrackColor = GS.Red, checkedBorderColor = GS.RedSoft,
-            uncheckedThumbColor = GS.Dim, uncheckedTrackColor = Color.White.copy(alpha = .06f), uncheckedBorderColor = GS.Red.copy(alpha = .35f),
+            uncheckedThumbColor = GS.Dim, uncheckedTrackColor = Color.White.copy(alpha = .06f), uncheckedBorderColor = Color.White.copy(alpha = .18f),
         ),
     )
 }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? = null, accent: Color = GS.Red) {
     Row(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 3.dp, height = 14.dp).background(GS.Red, RoundedCornerShape(2.dp)))
+        Box(Modifier.size(width = 3.dp, height = 14.dp).background(accent, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(8.dp))
         Text(text.uppercase(), color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
         if (trailing != null) Text(trailing, color = GS.Dim, fontSize = 11.sp)
@@ -292,7 +322,7 @@ fun StaminaBar(value: Int, max: Int, nextIn: String?, modifier: Modifier = Modif
         Spacer(Modifier.height(5.dp))
         val frac = value / max.toFloat()
         Box(Modifier.fillMaxWidth().height(if (compact) 6.dp else 8.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = .07f))) {
-            Box(Modifier.fillMaxWidth(frac).fillMaxSize().background(Brush.horizontalGradient(listOf(GS.RedDeep, GS.Red, GS.Amber))))
+            Box(Modifier.fillMaxWidth(frac).fillMaxSize().background(Brush.horizontalGradient(listOf(GS.Violet, GS.RedSoft, GS.Amber))))
             // marker at 60 (= one run)
             Box(Modifier.align(Alignment.Center).width(2.dp).fillMaxHeight().background(GS.Bg))
         }

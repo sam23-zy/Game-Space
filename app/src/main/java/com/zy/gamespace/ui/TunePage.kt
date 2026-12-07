@@ -64,7 +64,7 @@ fun GamePicker(games: List<String>, selected: String?, onSelect: (String) -> Uni
     Box {
         Row(
             Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = .05f))
-                .border(1.dp, GS.Red.copy(alpha = .45f), RoundedCornerShape(18.dp))
+                .border(1.dp, GS.Violet.copy(alpha = .45f), RoundedCornerShape(18.dp))
                 .clickable(enabled = games.isNotEmpty()) { open = true }.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -113,23 +113,23 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
             val twoCol = maxWidth > 620.dp
             val boxW = maxWidth
             val graphics: @Composable ColumnScope.() -> Unit = {
-                PanelTitle(R.drawable.ic_nav_tune, "Graphics")
+                PanelTitle(R.drawable.ic_nav_tune, "Graphics", GS.Violet)
                 val wide = boxW > 760.dp || !twoCol
                 SettingRow(
                     "Refresh rate", if (maxHz < 143) "${maxHz.toInt()} Hz max on this phone" else null, wide = wide,
                 ) {
                     val opts = listOf("off" to "Auto", "60" to "60", "90" to "90", "120" to "120", "144" to "144")
-                    Segmented(opts, sel["refresh"] ?: "off", disabled = opts.map { it.first }.filter { it != "off" && it.toFloat() > maxHz + 1 }.toSet()) {
+                    Segmented(opts, sel["refresh"] ?: "off", disabled = opts.map { it.first }.filter { it != "off" && it.toFloat() > maxHz + 1 }.toSet(), accent = GS.Violet) {
                         set("refresh", it.takeIf { v -> v != "off" })
                     }
                 }
                 Divider()
                 var sat by remember(sel["saturation"]) { mutableFloatStateOf(sel["saturation"]?.toFloatOrNull() ?: 1f) }
-                SettingRow("Color saturation", "%.1fx".format(sat), subColor = GS.RedSoft, wide = wide) {
+                SettingRow("Color saturation", "%.1fx".format(sat), subColor = GS.Violet, wide = wide) {
                     Column {
                         RedSlider(sat, { sat = it }, 0.8f..2.0f, steps = 11, onDone = {
                             set("saturation", if (kotlin.math.abs(sat - 1f) < 0.05f) null else "%.1f".format(java.util.Locale.US, sat))
-                        })
+                        }, accent = GS.Violet)
                         Row {
                             Text("0.8x", color = GS.Faint, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("2.0x", color = GS.Faint, fontSize = 10.sp)
                         }
@@ -137,7 +137,7 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
                 }
                 Divider()
                 SettingRow("Color mode", "Depends on your screen", wide = wide) {
-                    Segmented(listOf("off" to "Auto", "0" to "Natural", "1" to "Vivid", "2" to "Contrast"), sel["color_mode"] ?: "off") {
+                    Segmented(listOf("off" to "Auto", "0" to "Natural", "1" to "Vivid", "2" to "Contrast"), sel["color_mode"] ?: "off", accent = GS.Violet) {
                         set("color_mode", it.takeIf { v -> v != "off" })
                     }
                 }
@@ -145,12 +145,12 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
                 var res by remember(sel["lw_texture"]) { mutableFloatStateOf(sel["lw_texture"]?.toFloatOrNull() ?: 1f) }
                 SettingRow(
                     "Game resolution", "${(res * 100).toInt()}% · ${if (res >= 0.99f) "Native" else if (sdk >= 33) "Downscaled" else "Global"}",
-                    badge = if (sdk >= 33) "Android 13+" else "Global", subColor = GS.RedSoft, wide = wide,
+                    badge = if (sdk >= 33) "Android 13+" else "Global", subColor = GS.Violet, wide = wide,
                 ) {
                     Column {
                         RedSlider(res, { res = it }, 0.5f..1f, steps = 9, onDone = {
                             set("lw_texture", if (res >= 0.99f) null else "%.2f".format(java.util.Locale.US, res))
-                        })
+                        }, accent = GS.Violet)
                         Row {
                             Text("50%", color = GS.Faint, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("100%", color = GS.Faint, fontSize = 10.sp)
                         }
@@ -158,7 +158,7 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
                 }
                 Divider()
                 SettingRow("FPS limit", if (sdk < 33) "Android 13+ only" else null, wide = wide) {
-                    Segmented(listOf("30" to "30", "60" to "60", "90" to "90", "120" to "120", "max" to "Max"), sel["fps_target"] ?: "max", enabled = sdk >= 33) {
+                    Segmented(listOf("30" to "30", "60" to "60", "90" to "90", "120" to "120", "max" to "Max"), sel["fps_target"] ?: "max", enabled = sdk >= 33, accent = GS.Violet) {
                         set("fps_target", it.takeIf { v -> v != "max" })
                     }
                 }
@@ -173,11 +173,11 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
                     Segmented(
                         listOf("default" to "Default", "game" to "Game Driver", "angle" to "ANGLE"), sel["gpu_driver"] ?: "default", enabled = sdk >= 29,
                         subLabels = mapOf("default" to "System", "game" to "Updatable", "angle" to "Vulkan"),
-                    ) { set("gpu_driver", it.takeIf { v -> v != "default" }) }
+                     accent = GS.Violet) { set("gpu_driver", it.takeIf { v -> v != "default" }) }
                 }
                 Divider()
                 SettingRow("Brightness lock", null, wide = wide) {
-                    Segmented(listOf("off" to "Auto", "128" to "50%", "192" to "75%", "255" to "100%"), sel["brightness"] ?: "off") {
+                    Segmented(listOf("off" to "Auto", "128" to "50%", "192" to "75%", "255" to "100%"), sel["brightness"] ?: "off", accent = GS.Violet) {
                         set("brightness", it.takeIf { v -> v != "off" })
                     }
                 }
@@ -186,7 +186,7 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
                 FeatureSwitch(Features["skiavk"]!!, sel, core, ::set)
             }
             val performance: @Composable ColumnScope.() -> Unit = {
-                PanelTitle(R.drawable.ic_nav_perf, "Performance")
+                PanelTitle(R.drawable.ic_nav_perf, "Performance", GS.RedSoft)
                 SettingRow("Game Mode", if (sdk < 31) "Android 12+ only" else null, wide = false) {
                     Segmented(listOf("standard" to "Standard", "performance" to "Boost", "battery" to "Saver"), sel["game_mode"] ?: "standard", enabled = sdk >= 31) {
                         set("game_mode", it.takeIf { v -> v != "standard" })
@@ -211,15 +211,15 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
             if (twoCol) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     GlassCard(Modifier.weight(0.6f).fillMaxHeight(), corner = 24.dp) {
-                        Column(Modifier.verticalScroll(rememberScrollState())) { graphics() }
+                        Column(Modifier.vScroll()) { graphics() }
                     }
                     GlassCard(Modifier.weight(0.4f).fillMaxHeight(), corner = 24.dp) {
-                        Column(Modifier.verticalScroll(rememberScrollState())) { performance() }
+                        Column(Modifier.vScroll()) { performance() }
                     }
                 }
             } else {
                 GlassCard(Modifier.fillMaxSize(), corner = 24.dp) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Column(Modifier.vScroll()) {
                         graphics(); Spacer(Modifier.height(16.dp)); performance()
                     }
                 }
@@ -229,9 +229,9 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
 }
 
 @Composable
-private fun PanelTitle(icon: Int, title: String) {
+private fun PanelTitle(icon: Int, title: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
-        Icon(painterResource(icon), null, tint = GS.RedSoft, modifier = Modifier.size(20.dp))
+        Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Text(title.uppercase(), color = GS.Text, fontSize = 13.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
     }
@@ -241,7 +241,7 @@ private fun PanelTitle(icon: Int, title: String) {
 @Composable
 private fun Section(cat: Cat, sel: Map<String, String>, core: CoreStatus, set: (String, String?) -> Unit) {
     Spacer(Modifier.height(14.dp))
-    Text(cat.title.uppercase(), color = GS.RedSoft, fontSize = 11.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Bold)
+    Text(cat.title.uppercase(), color = GS.Violet, fontSize = 11.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Bold)
     if (cat == Cat.ROOT && !core.hasRoot) Text("Needs Root (su) or Shizuku in root mode.", color = GS.Amber, fontSize = 11.sp)
     Features.all.filter { it.cat == cat }.forEach { FeatureSwitch(it, sel, core, set) }
 }
@@ -272,7 +272,7 @@ fun FeatureSwitch(f: Feature, sel: Map<String, String>, core: CoreStatus, set: (
         }
         if (f.options.isNotEmpty() && v != null && supported) {
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.hScroll(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 f.options.forEach { o ->
                     val s = o.value == v
                     Text(
@@ -319,7 +319,7 @@ private fun ToolsSection(selected: String?, core: CoreStatus) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf<String?>(null) }
     Spacer(Modifier.height(14.dp))
-    Text("TOOLS", color = GS.RedSoft, fontSize = 11.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Bold)
+    Text("TOOLS", color = GS.Blue, fontSize = 11.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Bold)
     tools.forEach { t ->
         val enabled = core.anyGranted && (!t.needsGame || selected != null) && busy == null
         Row(
@@ -342,7 +342,7 @@ private fun ToolsSection(selected: String?, core: CoreStatus) {
                 Text(t.desc, color = GS.Dim, fontSize = 11.sp)
             }
             if (busy == t.title) CircularProgressIndicator(Modifier.size(16.dp), color = GS.Red, strokeWidth = 2.dp)
-            else Text("›", color = GS.Red, fontSize = 22.sp)
+            else Text("›", color = GS.Blue, fontSize = 20.sp)
         }
     }
 }

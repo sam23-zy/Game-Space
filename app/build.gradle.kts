@@ -11,6 +11,13 @@ plugins {
 val ksPath: String? = System.getenv("GS_KEYSTORE_PATH")
 val hasReleaseKey = !ksPath.isNullOrBlank() && file(ksPath).exists()
 
+// AdMob (rewarded interstitial for stamina). Defaults are Google's public test IDs:
+// set ADMOB_APP_ID / ADMOB_REWARDED_ID (env or -P) with your own IDs before publishing.
+fun cfg(name: String, def: String): String =
+    (project.findProperty(name) as String?)?.takeIf { it.isNotBlank() } ?: System.getenv(name)?.takeIf { it.isNotBlank() } ?: def
+val admobAppId = cfg("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713")
+val admobRewardedId = cfg("ADMOB_REWARDED_ID", "ca-app-pub-3940256099942544/5354046379")
+
 android {
     namespace = "com.zy.gamespace"
     compileSdk = 36
@@ -21,6 +28,8 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("GS_VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("GS_VERSION_NAME") ?: "1.0.0"
+        manifestPlaceholders["admobAppId"] = admobAppId
+        buildConfigField("String", "ADMOB_REWARDED_ID", "\"$admobRewardedId\"")
     }
 
     signingConfigs {
@@ -43,17 +52,6 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
-        }
-    }
-
-    // One small APK per ABI + one universal APK (libadb.so is per-ABI).
-    // Disabled for the Play Store bundle (build it with -PnoSplits): Play splits AABs by itself.
-    splits {
-        abi {
-            isEnable = !project.hasProperty("noSplits")
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-            isUniversalApk = true
         }
     }
 
@@ -112,6 +110,10 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
+    // Ads: rewarded interstitial (+ consent form for EEA/UK users)
+    implementation("com.google.android.gms:play-services-ads:25.5.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
 
     // Shizuku
     implementation("dev.rikka.shizuku:api:13.1.5")
