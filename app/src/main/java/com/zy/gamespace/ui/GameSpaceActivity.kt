@@ -267,16 +267,25 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: Strin
             }
         }
 
-        AnimatedVisibility(pendingLaunch != null || session is SessionState.Applying, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .7f)).clickable(enabled = true) {}, contentAlignment = Alignment.Center) {
-                GlassCard(highlight = true, padding = PaddingValues(24.dp)) {
+        val busy by UiBusy.state.collectAsState()
+        val activating = pendingLaunch != null || session is SessionState.Applying
+        AnimatedVisibility(activating || busy != null, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = .7f))
+                    .clickable(enabled = true, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {},
+                contentAlignment = Alignment.Center,
+            ) {
+                val b = busy
+                val accent = if (b != null && !activating) GS.Violet else GS.Red
+                GlassCard(highlight = true, accent = accent, padding = PaddingValues(24.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(28.dp), color = GS.Red, strokeWidth = 3.dp)
+                        CircularProgressIndicator(Modifier.size(28.dp), color = accent, strokeWidth = 3.dp)
                         Spacer(Modifier.width(16.dp))
                         Column {
-                            Text("ACTIVATING", color = GS.Text, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                            Text(if (b != null && !activating) b.title else "ACTIVATING", color = GS.Text, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                             Text(
-                                "${Prefs.settingsFor(selected).size} features • ${selected?.let { AppRepo.label(ctx, it) } ?: ""}",
+                                if (b != null && !activating) b.sub
+                                else "${Prefs.settingsFor(selected).size} features • ${selected?.let { AppRepo.label(ctx, it) } ?: ""}",
                                 color = GS.Dim, fontSize = 12.sp,
                             )
                         }

@@ -1,5 +1,11 @@
 package com.zy.gamespace.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
+
+import kotlinx.coroutines.launch
+
+import com.zy.gamespace.feature.Resetter
+
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,6 +88,8 @@ fun TexturePage(games: List<String>, selected: String?, onSelect: (String) -> Un
     val all by Prefs.gameSettings.collectAsState()
     var draft by remember(selected, all) { mutableStateOf(Draft.of(Prefs.settingsFor(selected))) }
     var tab by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val busy by UiBusy.state.collectAsState()
     val angle = remember { angleAvailable() }
     val supported = Build.VERSION.SDK_INT >= 29
 
@@ -157,9 +165,16 @@ fun TexturePage(games: List<String>, selected: String?, onSelect: (String) -> Un
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.weight(0.38f).height(52.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = .15f), RoundedCornerShape(26.dp))
-                            .clickable {
+                            .clickable(enabled = busy == null) {
+                                val p = selected
                                 draft = if (tab == 0) draft.copy(enabled = false, level = 1, sharp = false, steps = false)
                                 else draft.copy(lite = false, scale = 0.7f, fps = null, animOff = false)
+                                if (p != null) scope.launch {
+                                    val msg = UiBusy.run("RESETTING", (if (tab == 0) "Light Texture" else "Lite Mode") + " • ${AppRepo.label(ctx, p)}") {
+                                        Resetter.reset(ctx, p, if (tab == 0) Resetter.Scope.TEXTURE else Resetter.Scope.LITE)
+                                    }
+                                    ctx.toast(msg)
+                                }
                             },
                         contentAlignment = Alignment.Center,
                     ) { Text("↺ Reset to original", color = GS.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp) }

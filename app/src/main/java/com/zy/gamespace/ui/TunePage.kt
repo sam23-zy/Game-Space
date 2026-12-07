@@ -1,5 +1,7 @@
 package com.zy.gamespace.ui
 
+import com.zy.gamespace.feature.Resetter
+
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,7 +108,17 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
             PageHeader("Game Space", "Tuning", Modifier.weight(1f))
             GamePicker(games, selected, onSelect)
             Spacer(Modifier.width(10.dp))
-            SmallButton("↺ Reset to default", primary = false, enabled = pkg != null) { pkg?.let { Prefs.resetGame(it); ctx.toast("Reset") } }
+            val scope = rememberCoroutineScope()
+            val busy by UiBusy.state.collectAsState()
+            SmallButton("↺ Reset to default", primary = false, enabled = pkg != null && busy == null) {
+                val p = pkg ?: return@SmallButton
+                scope.launch {
+                    val msg = UiBusy.run("RESETTING", "All features • ${AppRepo.label(ctx, p)}") {
+                        Resetter.reset(ctx, p, Resetter.Scope.ALL)
+                    }
+                    ctx.toast(msg)
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         BoxWithConstraints(Modifier.weight(1f)) {
