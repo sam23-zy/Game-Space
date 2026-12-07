@@ -28,7 +28,22 @@ data class Stats(
     val voltage: Float = 0f,
     val charging: Boolean = false,
     val ping: Int? = null,
-)
+    val cpuMaxMhz: Int? = null,
+    val health: String = "—",
+    val plugged: String? = null,
+    val remainingMin: Int? = null,
+    val chargeWatts: Float? = null,
+) {
+    /** Rough performance index: current CPU clock vs max, reduced when hot. */
+    val perfIndex: Int?
+        get() {
+            val cur = cpuMhz ?: return null
+            val max = cpuMaxMhz ?: return null
+            val t = cpuTemp ?: batTemp
+            val thermal = if (t <= 40f) 1f else (1f - (t - 40f) * 0.025f).coerceAtLeast(0.5f)
+            return (100f * cur / max * thermal * 1.35f).toInt().coerceIn(1, 150)
+        }
+}
 
 /** Collects live device stats. One shell round-trip per sample keeps the overhead tiny. */
 class StatsMonitor(private val ctx: Context) {
@@ -51,6 +66,22 @@ class StatsMonitor(private val ctx: Context) {
         val volt = (bi?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0) / 1000f
         val status = bi?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val health = when (bi?.getIntExtra(BatteryManager.EXTRA_HEALTH, 0)) {
+            BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
+            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Overheat"
+            BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
+            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Over voltage"
+            BatteryManager.BATTERY_HEALTH_COLD -> "Cold"
+            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Failure"
+            else -> "—"
+        }
+        val plugged = when (bi?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)) {
+            BatteryManager.BATTERY_PLUGGED_AC -> "AC adapter"
+            BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless"
+            8 -> "Dock"
+            else -> null
+        }
         val curRaw = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         val currentMa = if (curRaw == Int.MIN_VALUE || curRaw == 0) null
         else (if (kotlin.math.abs(curRaw) > 20_000) curRaw / 1000 else curRaw)
@@ -102,6 +133,17 @@ class StatsMonitor(private val ctx: Context) {
 
         if (tick % 3 == 1) lastPing = ping()
 
+        // Time remaining: discharge estimate from the charge counter, or Android's charge-time estimate.
+        val counter = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) // µAh
+        val remaining = when {
+            charging && android.os.Build.VERSION.SDK_INT >= 28 ->
+                bm.computeChargeTimeRemaining().takeIf { it > 0 }?.let { (it / 60000).toInt() }
+            !charging && currentMa != null && kotlin.math.abs(currentMa) > 50 && counter > 0 && counter != Int.MIN_VALUE ->
+                (counter / 1000.0 / kotlin.math.abs(currentMa) * 60).toInt().coerceAtMost(48 * 60)
+            else -> null
+        }
+        val watts = if (charging && currentMa != null) kotlin.math.abs(currentMa) / 1000f * volt else null
+
         Stats(
             fps = fps ?: last.fps.takeIf { lastFrames >= 0 },
             cpu = cpu ?: last.cpu,
@@ -118,7 +160,21 @@ class StatsMonitor(private val ctx: Context) {
             voltage = volt,
             charging = charging,
             ping = lastPing,
+            cpuMaxMhz = cpuMax,
+            health = health,
+            plugged = plugged,
+            remainingMin = remaining,
+            chargeWatts = watts,
         ).also { last = it }
+    }
+
+    private val cpuMax: Int? by lazy {
+        try {
+            (0 until 16).mapNotNull { File("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq").takeIf { f -> f.canRead() }?.readText()?.trim()?.toLongOrNull() }
+                .maxOrNull()?.let { (it / 1000).toInt() }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun readCpuFreqDirect(): Int? = try {

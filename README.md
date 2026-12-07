@@ -3,49 +3,61 @@
 Game booster Android bertema **merah + dark, gaya kaca (glassmorphism)**, ditenagai **Shizuku**, **Root (su)** dan **LibADB (`libadb.so`)**.
 Ukuran APK release ±1,2 MB (per-ABI, tanpa libadb) · minSdk 24 (Android 7) · targetSdk 36.
 
-| Game Space (landscape) | Home | Settings |
+| Home | List Apps | Settings |
 |---|---|---|
-| ![](docs/screenshots/gamespace.jpg) | ![](docs/screenshots/home.jpg) | ![](docs/screenshots/settings.jpg) |
+| ![](docs/screenshots/home.jpg) | ![](docs/screenshots/apps.jpg) | ![](docs/screenshots/settings.jpg) |
+
+| Game Space: Select Game | Performance |
+|---|---|
+| ![](docs/screenshots/gs_games.jpg) | ![](docs/screenshots/gs_performance.jpg) |
+| **Battery** | **Tuning (per game)** |
+| ![](docs/screenshots/gs_battery.jpg) | ![](docs/screenshots/gs_tune.jpg) |
+| **Light Texture** | |
+| ![](docs/screenshots/gs_texture.jpg) | |
 
 ## Alur
 
-1. **Home**: status Stamina, 3 *core permission* (Shizuku / Root / LibADB), info device, dan tombol **OPEN GAME SPACE**.
-   Tombol terkunci sampai **minimal satu core permission** diizinkan.
-2. **List Apps**: semua aplikasi launcher (filter *Games*, pencarian). Tap untuk add/remove dari Game Space.
-3. **Game Space** (Activity horizontal, inti aplikasi): daftar game yang sudah ditambahkan, semua fitur per kategori,
-   info live (FPS, CPU %, MHz, GPU %, MHz, RAM, suhu CPU/baterai, baterai %, mA, V, ping) dan tombol **RUN GAME**.
-4. Fitur yang dipilih **baru aktif setelah RUN GAME**. Muncul notifikasi berisi daftar fitur yang aktif, dengan tombol **DISABLE ALL**.
+1. **Home**: Player ID, kartu **Enter Game Space** + bar Stamina, 3 *core permission* (Shizuku / Root / LibADB),
+   **Game Library** (maks 20 game) dan kartu **Last Played** (total waktu main + tombol PLAY).
+   Game Space terkunci sampai **minimal satu core permission** diizinkan.
+2. **List Apps**: semua aplikasi launcher (filter *Games*, pencarian). Tap untuk add/remove ke Game Library.
+3. **Game Space** (Activity horizontal, inti aplikasi) dengan rail kiri:
+   - **Select Game**: cover game, strip info (suhu, CPU GHz, ping, skor performance, baterai), tombol **Light Texture** dan **PLAY**.
+   - **Performance**: tab CPU / GPU / RAM / FPS dengan grafik 60 detik, **Clear RAM**, daftar *heavy background apps* + tombol Stop.
+   - **Battery**: %, sisa waktu, suhu / voltase / arus / health, gauge suhu sesi (start/avg/max), Battery Saver, info charging (watt).
+   - **Tuning** (per game): refresh rate, color saturation (0.8–2.0x), color mode, resolusi game (50–100%), FPS limit, 4x MSAA,
+     graphics driver (Default / Game Driver / ANGLE), Game Mode (Standard / Boost / Saver), fixed performance, animasi sistem,
+     plus semua toggle Network / Focus / Root Boost / Monitor dan Tools.
+   - **Light Texture**: preset Smooth / Retro / Full Blocky / Custom, slider detail (Original → Extreme), Sharp Pixels,
+     Hard Distance Steps, preview langsung, aktif per game.
+4. Setting yang dipilih **baru aktif setelah PLAY**. Muncul notifikasi berisi daftar fitur yang aktif, dengan tombol **DISABLE ALL**.
 5. Saat game ditutup (proses mati) semua fitur **otomatis mati** dan setting dikembalikan seperti semula.
    Opsional: auto-off setelah 30 detik game di background (Settings).
-6. **Stamina**: maksimal 120, setiap RUN GAME memakai 60. Regenerasi +1 setiap 3 menit.
+6. **Stamina**: maksimal 120, setiap PLAY memakai 60. Regenerasi +1 setiap 3 menit.
 
 Semua perubahan dicatat dalam *revert journal*. Jika aplikasi crash atau di-force-stop saat sesi berjalan,
 setting dikembalikan otomatis begitu core tersedia lagi (atau lewat **Settings › Emergency restore**).
 
-## Fitur
+## Cara kerja fitur
 
-**Performance**: Game Mode Performance (`cmd game mode`), Sustained Performance (`cmd power set-fixed-performance-mode-enabled`),
-Thermal Limit Unlock (`cmd thermalservice override-status`), Kill Background Apps (`am kill-all`),
-Protect Game Process (deviceidle whitelist, standby bucket, set-inactive), Disable Doze, Disable Battery Saver.
+**Light Texture**: game dirutekan ke ANGLE (`angle_gl_driver_selection_pkgs`), lalu
+`debug.angle.feature_overrides_enabled` diisi `forceTextureLodOffsetN` (1–4) dan opsional `forceNearestFiltering` /
+`forceNearestMipFiltering`. Hanya untuk game OpenGL ES (bukan Vulkan), Android 10+.
 
-**Graphics**: **Lightweight Texture** (Light 0.85 / Balanced 0.7 / Ultra Light 0.5: game downscale `cmd game set --downscale` di Android 13+,
-resolusi global `wm size`/`wm density` di Android < 13, MSAA off), FPS Target 30–144 (`cmd game set --fps`),
-Max Refresh Rate (peak/min refresh rate, dibatasi kemampuan layar), HD Graphics 4x MSAA, ANGLE renderer, Updatable GPU driver,
-HWUI Vulkan, Disable Animations, Lock Landscape, Brightness Lock.
+**Graphics**: resolusi game + FPS limit lewat `cmd game set --downscale/--fps` (Android 13+, fallback `wm size`/`wm density`),
+saturasi lewat SurfaceFlinger (`service call SurfaceFlinger 1022`), `display_color_mode`, peak/min refresh rate,
+MSAA (`debug.egl.force_msaa`), Game Driver (`updatable_driver_production_opt_in_apps`), HWUI Vulkan, lock landscape, brightness.
 
-**Network**: Wi-Fi Low Latency + Hi-Perf mode, Stop Background Scans, Fast Private DNS (Cloudflare/Google/AdGuard), Disable Data Saver.
+**Performance**: `cmd game mode`, `cmd power set-fixed-performance-mode-enabled`, animasi sistem, thermal override,
+kill background, protect game process, disable doze, battery saver on/off.
 
-**Focus**: Do Not Disturb, Block Heads-up, Screen Always On, Touch Boost (+ vendor touch game mode jika root), Disable Haptics.
+**Network**: Wi-Fi low latency, stop background scans, Private DNS, disable data saver.
 
-**Root Boost** (Root atau Shizuku mode root): CPU performance governor, GPU max clock (Adreno kgsl / Mali devfreq),
-Top-App boost (schedtune / uclamp), Big-Core Affinity (`taskset` ke core besar), High Process Priority (`renice`/`ionice`),
-Deep RAM Clean (drop_caches + compact), I/O Boost (read-ahead, iostats).
+**Focus**: Do Not Disturb, block heads-up, screen always on, touch boost, disable haptics.
 
-**Monitor**: Floating HUD di atas game (FPS, CPU, GPU, suhu, RAM, baterai + mA, ping, timer sesi), bisa digeser, mode Compact/Full.
+**Root Boost**: CPU governor, GPU max clock, top-app boost, big-core affinity, priority, drop caches, I/O boost.
 
-**Tools** (sekali jalan): Boost RAM, Optimize Game (dex2oat `speed`), Reset compile, Clear game cache, Trim all caches,
-Storage TRIM, Force stop, Reset display, Reset battery stats, Grant app permissions.
-Ditambah **Shell Console** di Settings untuk menjalankan perintah apa saja lewat core yang aktif.
+**Monitor**: floating HUD di atas game (FPS, CPU, GPU, suhu, RAM, baterai, ping, timer).
 
 Fitur yang tidak didukung (Android terlalu lama / perlu root) otomatis redup, dan di notifikasi ditandai ✖ beserta alasannya.
 
@@ -94,6 +106,8 @@ Butuh JDK 17+ dan Android SDK 36.
 
 - Tanpa `QUERY_ALL_PACKAGES`: daftar app memakai `<queries>` intent launcher.
 - Foreground service bertipe `specialUse`, alasan sudah ditulis di manifest (`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`); isi juga deklarasinya di Play Console.
+- Izin milik aplikasi sendiri (notifikasi, tampil di atas aplikasi lain, baterai tanpa batasan) **tidak pernah** diberikan lewat shell
+  (`pm grant` / `appops`). Semua diminta lewat dialog dan halaman pengaturan resmi Android di **Settings › App permissions**.
 - `SYSTEM_ALERT_WINDOW` hanya untuk HUD in-game (opsional).
 - Siapkan *privacy policy*: aplikasi tidak mengumpulkan data; hanya ping TCP ke `1.1.1.1:443` untuk mengukur latency.
 - `applicationId` saat ini `com.zy.gamespace`. Ganti di `app/build.gradle.kts` sebelum publish jika perlu.

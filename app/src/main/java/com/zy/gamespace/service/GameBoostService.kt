@@ -80,7 +80,7 @@ class GameBoostService : Service() {
         val leftovers = Prefs.pendingRevert
         if (leftovers.isNotEmpty()) FeatureEngine.revert(sh, leftovers)
 
-        val sel = Prefs.selections.value
+        val sel = Prefs.settingsFor(pkg)
         val result = FeatureEngine.apply(this, sh, pkg, sel)
         currentPkg = pkg
         BoostSession.set(SessionState.Active(pkg, label, result.applied, System.currentTimeMillis()))
@@ -118,9 +118,17 @@ class GameBoostService : Service() {
         var pidApplied = false
         var bgSince = 0L
         var tick = 0
+        var unsaved = 0L
+        var lastT = System.currentTimeMillis()
         while (scope.isActive) {
             delay(2000)
             tick++
+            val now = System.currentTimeMillis()
+            if (seen) unsaved += now - lastT
+            lastT = now
+            if (unsaved >= 30_000) {
+                Prefs.addPlaytime(pkg, unsaved); unsaved = 0
+            }
             val sh = ShellManager.shell() ?: continue
             val r = sh.exec("pidof $pkg", 5_000)
             val pid = r.out.trim().split(Regex("\\s+")).firstOrNull()?.toIntOrNull()
@@ -129,12 +137,13 @@ class GameBoostService : Service() {
                     seen = true
                     if (!pidApplied) {
                         pidApplied = true
-                        val extra = FeatureEngine.applyPidTweaks(sh, pid, Prefs.selections.value)
+                        val extra = FeatureEngine.applyPidTweaks(sh, pid, Prefs.settingsFor(pkg))
                         if (extra.isNotEmpty()) notifyActive(label, applied, extra)
                     }
                 }
                 r.code == 1 || (r.ok && pid == null) -> {
                     if (seen || System.currentTimeMillis() - started > 30_000) {
+                        if (unsaved > 0) Prefs.addPlaytime(pkg, unsaved)
                         stopSession("Game closed • $label", "Game Space turned every feature off and restored your settings.")
                         return
                     }

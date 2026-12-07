@@ -79,6 +79,7 @@ object FeatureEngine {
         val selected = Features.all.filter { sel.containsKey(it.id) }
         for (f in selected) {
             val v = sel[f.id] ?: continue
+            if (f.id == "lt_sharp" || f.id == "lt_steps") continue // part of light_texture
             if (f.cat == Cat.MONITOR) {
                 out += AppliedFeature(f.id, f.title, v, true); continue
             }
@@ -99,7 +100,7 @@ object FeatureEngine {
 
     private suspend fun applyOne(ctx: Context, tx: Tx, sh: Shell, id: String, v: String, pkg: String, sel: Map<String, String>): String? {
         when (id) {
-            "game_mode" -> tx.run("cmd game mode performance $pkg", "cmd game mode standard $pkg")
+            "game_mode" -> if (v != "standard") tx.run("cmd game mode $v $pkg", "cmd game mode standard $pkg")
             "perf_mode" -> tx.run("cmd power set-fixed-performance-mode-enabled true", "cmd power set-fixed-performance-mode-enabled false")
             "thermal" -> tx.run("cmd thermalservice override-status 0", "cmd thermalservice reset")
             "kill_bg" -> tx.run("am kill-all")
@@ -109,6 +110,7 @@ object FeatureEngine {
                 if (sdk >= 28) tx.run("am set-standby-bucket $pkg active")
             }
             "doze_off" -> tx.run("dumpsys deviceidle disable", "dumpsys deviceidle enable")
+            "battery_saver" -> tx.setting("global", "low_power", "1")
             "saver_off" -> {
                 tx.setting("global", "low_power", "0")
                 if (sdk >= 29) tx.run("cmd power set-mode 0")
@@ -122,16 +124,31 @@ object FeatureEngine {
                 return "${hz.toInt()}Hz"
             }
             "msaa" -> tx.prop("debug.egl.force_msaa", "true")
-            "angle" -> {
-                tx.setting("global", "angle_gl_driver_selection_pkgs", pkg)
-                tx.setting("global", "angle_gl_driver_selection_values", "angle")
+            "gpu_driver" -> if (v == "angle") routeAngle(tx, pkg)
+            else tx.setting("global", "updatable_driver_production_opt_in_apps", pkg)
+            "saturation" -> {
+                val f = v.toFloatOrNull()?.coerceIn(0.5f, 2.5f) ?: 1f
+                tx.run("service call SurfaceFlinger 1022 f $f", "service call SurfaceFlinger 1022 f 1.0")
+                return "${f}x"
             }
-            "game_driver" -> tx.setting("global", "updatable_driver_production_opt_in_apps", pkg)
+            "color_mode" -> tx.setting("system", "display_color_mode", v)
+            "light_texture" -> {
+                val lvl = v.toIntOrNull()?.coerceIn(1, 4) ?: 1
+                if (sel["gpu_driver"] != "angle") routeAngle(tx, pkg)
+                val feats = buildList {
+                    add("forceTextureLodOffset$lvl")
+                    if (sel.containsKey("lt_sharp")) add("forceNearestFiltering")
+                    if (sel.containsKey("lt_steps")) add("forceNearestMipFiltering")
+                }
+                tx.prop("debug.angle.feature_overrides_enabled", feats.joinToString(":"))
+                tx.prop("debug.egl.force_msaa", "false")
+                return Features.TEXTURE_LEVELS.firstOrNull { it.value == v }?.label + " via ANGLE"
+            }
             "skiavk" -> tx.prop("debug.hwui.renderer", "skiavk")
-            "no_anim" -> {
-                tx.setting("global", "window_animation_scale", "0")
-                tx.setting("global", "transition_animation_scale", "0")
-                tx.setting("global", "animator_duration_scale", "0")
+            "anim" -> {
+                tx.setting("global", "window_animation_scale", v)
+                tx.setting("global", "transition_animation_scale", v)
+                tx.setting("global", "animator_duration_scale", v)
             }
             "landscape" -> {
                 tx.setting("system", "accelerometer_rotation", "0")
@@ -211,10 +228,16 @@ object FeatureEngine {
         return null
     }
 
-    /** FPS target + Lightweight Texture share one game-intervention command. */
+    private suspend fun routeAngle(tx: Tx, pkg: String) {
+        tx.setting("global", "angle_gl_driver_selection_pkgs", pkg)
+        tx.setting("global", "angle_gl_driver_selection_values", "angle")
+    }
+
+    /** FPS limit + game resolution share one game-intervention command. */
     private suspend fun applyIntervention(tx: Tx, sh: Shell, id: String, pkg: String, sel: Map<String, String>): String? {
         val fps = sel["fps_target"]
-        val scale = sel["lw_texture"]
+        val scale = sel["lw_texture"]?.takeIf { (it.toFloatOrNull() ?: 1f) < 0.99f }
+        if (scale == null && fps == null) return "native"
         if (sdk >= 33) {
             // Only run once (on the first of the two features)
             val first = if (scale != null) "lw_texture" else "fps_target"

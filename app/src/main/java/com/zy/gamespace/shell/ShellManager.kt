@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import com.zy.gamespace.core.Prefs
 import com.zy.gamespace.feature.FeatureEngine
 import kotlinx.coroutines.CoroutineScope
@@ -223,30 +222,12 @@ object ShellManager {
         }
     }
 
-    /** Called whenever a backend becomes available: picks the shell, restores leftovers, grants own perms. */
+    /** Called whenever a backend becomes available: picks the shell and restores leftovers from a crash. */
     fun onCoreChanged() {
         scope.launch {
             val sh = shell() ?: return@launch
             FeatureEngine.recoverPending(sh)
-            if (!Prefs.permsAutoGranted) {
-                grantOwnPermissions(sh)
-                Prefs.permsAutoGranted = true
-            }
         }
-    }
-
-    suspend fun grantOwnPermissions(sh: Shell? = null): String {
-        val s = sh ?: shell() ?: return "No core permission"
-        val p = app.packageName
-        val cmds = buildList {
-            if (Build.VERSION.SDK_INT >= 33) add("pm grant $p android.permission.POST_NOTIFICATIONS")
-            add("appops set $p SYSTEM_ALERT_WINDOW allow")
-            add("appops set $p GET_USAGE_STATS allow")
-            add("dumpsys deviceidle whitelist +$p")
-        }
-        var ok = 0
-        for (c in cmds) if (s.exec(c).ok) ok++
-        return "Granted $ok/${cmds.size} permissions"
     }
 
     private fun openUrl(ctx: Context, url: String) {

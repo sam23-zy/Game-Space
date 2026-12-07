@@ -11,12 +11,27 @@ import org.json.JSONObject
 object Prefs {
     private lateinit var sp: SharedPreferences
 
+    /** Feature values used for a game that has no settings of its own yet. */
+    val DEFAULTS: Map<String, String> = mapOf(
+        "game_mode" to "performance",
+        "kill_bg" to "1",
+        "headsup_off" to "1",
+        "protect" to "1",
+        "hud" to "full",
+    )
+
     private val _games = MutableStateFlow<List<String>>(emptyList())
     val games: StateFlow<List<String>> = _games
 
-    private val _selections = MutableStateFlow<Map<String, String>>(emptyMap())
-    /** featureId -> value ("1" for a simple toggle, otherwise the option value). Missing = off. */
-    val selections: StateFlow<Map<String, String>> = _selections
+    /** package -> (featureId -> value). Missing feature = off. */
+    private val _gameSettings = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
+    val gameSettings: StateFlow<Map<String, Map<String, String>>> = _gameSettings
+
+    private val _playtime = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val playtime: StateFlow<Map<String, Long>> = _playtime
+
+    private val _lastGame = MutableStateFlow<String?>(null)
+    val lastGameFlow: StateFlow<String?> = _lastGame
 
     private val _effects = MutableStateFlow(true)
     val effects: StateFlow<Boolean> = _effects
@@ -24,49 +39,66 @@ object Prefs {
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("game_space", Context.MODE_PRIVATE)
         _games.value = readArray("games")
-        _selections.value = readObject("selections")
+        _gameSettings.value = readNested("game_settings")
+        _playtime.value = readObject("playtime").mapValues { it.value.toLongOrNull() ?: 0L }
+        _lastGame.value = sp.getString("last_game", null)
         _effects.value = sp.getBoolean("effects", true)
-        if (!sp.contains("selections")) {
-            // Sensible first-run defaults
-            setSelections(
-                mapOf(
-                    "game_mode" to "1",
-                    "kill_bg" to "1",
-                    "no_anim" to "1",
-                    "headsup_off" to "1",
-                    "protect" to "1",
-                    "hud" to "full",
-                )
-            )
+        if (!sp.contains("player_id")) {
+            val id = (1..8).map { "0123456789ABCDEF".random() }.joinToString("")
+            sp.edit { putString("player_id", id) }
         }
     }
 
+    val playerId: String get() = sp.getString("player_id", "00000000") ?: "00000000"
+
     // ---- games ----
-    fun addGame(pkg: String) {
-        if (pkg in _games.value) return
+    const val MAX_GAMES = 20
+
+    fun addGame(pkg: String): Boolean {
+        if (pkg in _games.value) return true
+        if (_games.value.size >= MAX_GAMES) return false
         val l = _games.value + pkg
         _games.value = l; writeArray("games", l)
+        return true
     }
 
     fun removeGame(pkg: String) {
         val l = _games.value - pkg
         _games.value = l; writeArray("games", l)
+        if (lastGame == pkg) lastGame = l.firstOrNull()
     }
 
     var lastGame: String?
-        get() = sp.getString("last_game", null)
-        set(v) = sp.edit { putString("last_game", v) }
+        get() = _lastGame.value
+        set(v) {
+            _lastGame.value = v; sp.edit { putString("last_game", v) }
+        }
 
-    // ---- features ----
-    fun setSelections(map: Map<String, String>) {
-        _selections.value = map
-        sp.edit { putString("selections", JSONObject(map).toString()) }
+    // ---- per-game feature settings ----
+    fun settingsFor(pkg: String?): Map<String, String> =
+        pkg?.let { _gameSettings.value[it] } ?: DEFAULTS
+
+    fun setFeature(pkg: String, id: String, value: String?) {
+        val m = settingsFor(pkg).toMutableMap()
+        if (value == null) m.remove(id) else m[id] = value
+        putGame(pkg, m)
     }
 
-    fun setFeature(id: String, value: String?) {
-        val m = _selections.value.toMutableMap()
-        if (value == null) m.remove(id) else m[id] = value
-        setSelections(m)
+    fun putGame(pkg: String, map: Map<String, String>) {
+        val all = _gameSettings.value.toMutableMap()
+        all[pkg] = map
+        _gameSettings.value = all
+        sp.edit { putString("game_settings", JSONObject(all.mapValues { JSONObject(it.value) }).toString()) }
+    }
+
+    fun resetGame(pkg: String) = putGame(pkg, DEFAULTS)
+
+    // ---- playtime ----
+    fun addPlaytime(pkg: String, ms: Long) {
+        val m = _playtime.value.toMutableMap()
+        m[pkg] = (m[pkg] ?: 0L) + ms
+        _playtime.value = m
+        sp.edit { putString("playtime", JSONObject(m.mapValues { it.value.toString() }).toString()) }
     }
 
     // ---- settings ----
@@ -95,9 +127,9 @@ object Prefs {
         get() = sp.getInt("adb_port", 0)
         set(v) = sp.edit { putInt("adb_port", v) }
 
-    var permsAutoGranted: Boolean
-        get() = sp.getBoolean("perms_granted", false)
-        set(v) = sp.edit { putBoolean("perms_granted", v) }
+    var textureTipSeen: Boolean
+        get() = sp.getBoolean("texture_tip", false)
+        set(v) = sp.edit { putBoolean("texture_tip", v) }
 
     // ---- stamina ----
     var stamina: Int
@@ -129,5 +161,20 @@ object Prefs {
         o.keys().asSequence().associateWith { o.getString(it) }
     } catch (_: Exception) {
         emptyMap()
+    }
+
+    private fun readNested(key: String): Map<String, Map<String, String>> = try {
+        val o = JSONObject(sp.getString(key, "{}") ?: "{}")
+        o.keys().asSequence().associateWith { k ->
+            val inner = o.getJSONObject(k)
+            inner.keys().asSequence().associateWith { inner.getString(it) }
+        }
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    fun fmtPlaytime(ms: Long): String {
+        val m = ms / 60000
+        return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
     }
 }

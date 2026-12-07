@@ -3,12 +3,13 @@ package com.zy.gamespace.feature
 data class Opt(val value: String, val label: String)
 
 enum class Cat(val title: String) {
-    PERFORMANCE("Performance"),
     GRAPHICS("Graphics"),
+    PERFORMANCE("Performance"),
     NETWORK("Network"),
     FOCUS("Focus"),
     ROOT("Root Boost"),
     MONITOR("Monitor"),
+    TEXTURE("Light Texture"),
 }
 
 data class Feature(
@@ -28,74 +29,101 @@ data class Feature(
 }
 
 object Features {
-    val all: List<Feature> = listOf(
-        // ---------------- PERFORMANCE ----------------
-        Feature("game_mode", "Game Mode: Performance", "Android Game Mode set to PERFORMANCE for the game (cmd game mode).", Cat.PERFORMANCE, minSdk = 31),
-        Feature("perf_mode", "Sustained Performance", "Fixed performance mode: holds CPU/GPU clocks steady (cmd power).", Cat.PERFORMANCE, minSdk = 31),
-        Feature("thermal", "Thermal Limit Unlock", "Overrides thermal status to NONE so the system throttles later.", Cat.PERFORMANCE, minSdk = 29, experimental = true),
-        Feature("kill_bg", "Kill Background Apps", "Frees RAM before launch by killing cached background processes.", Cat.PERFORMANCE),
-        Feature("protect", "Protect Game Process", "Whitelists the game from Doze, standby buckets and app-idle.", Cat.PERFORMANCE),
-        Feature("doze_off", "Disable Doze", "Turns device idle (Doze) off while playing.", Cat.PERFORMANCE),
-        Feature("saver_off", "Disable Battery Saver", "Forces battery saver off for full clocks.", Cat.PERFORMANCE),
+    /** Texture levels, used by the Light Texture page. "0" = original. */
+    val TEXTURE_LEVELS = listOf(
+        Opt("0", "Original"), Opt("1", "Light"), Opt("2", "Retro"), Opt("3", "Blocky"), Opt("4", "Extreme"),
+    )
 
+    val all: List<Feature> = listOf(
         // ---------------- GRAPHICS ----------------
         Feature(
-            "lw_texture", "Lightweight Texture", "Renders the game at a lower resolution for smoother FPS and less heat (game downscale; global resolution on Android < 13).",
-            Cat.GRAPHICS,
-            options = listOf(Opt("0.85", "Light"), Opt("0.7", "Balanced"), Opt("0.5", "Ultra Light")),
-            defaultOpt = "0.7", conflicts = setOf("msaa"),
-        ),
-        Feature(
-            "fps_target", "FPS Target", "Game intervention FPS target (Android 13+).", Cat.GRAPHICS, minSdk = 33,
-            options = listOf(Opt("30", "30"), Opt("60", "60"), Opt("90", "90"), Opt("120", "120"), Opt("144", "144")),
-            defaultOpt = "60",
-        ),
-        Feature(
-            "refresh", "Max Refresh Rate", "Locks the display to a high refresh rate.", Cat.GRAPHICS,
-            options = listOf(Opt("60", "60Hz"), Opt("90", "90Hz"), Opt("120", "120Hz"), Opt("144", "144Hz"), Opt("165", "165Hz")),
+            "refresh", "Refresh rate", "Locks the display refresh rate while you play.", Cat.GRAPHICS,
+            options = listOf(Opt("60", "60"), Opt("90", "90"), Opt("120", "120"), Opt("144", "144"), Opt("165", "165")),
             defaultOpt = "120",
         ),
-        Feature("msaa", "HD Graphics (4x MSAA)", "Forces 4x MSAA in OpenGL ES games: sharper edges, more GPU load.", Cat.GRAPHICS, conflicts = setOf("lw_texture")),
-        Feature("angle", "ANGLE Renderer", "Runs the game's OpenGL through ANGLE (Vulkan backend).", Cat.GRAPHICS, minSdk = 29, experimental = true),
-        Feature("game_driver", "Updatable GPU Driver", "Opts the game into the updatable (game) GPU driver if your device has one.", Cat.GRAPHICS, minSdk = 30),
-        Feature("skiavk", "HWUI Vulkan", "Uses the Vulkan pipeline for app UI rendering (debug.hwui.renderer).", Cat.GRAPHICS, minSdk = 28, experimental = true),
-        Feature("no_anim", "Disable Animations", "Window, transition and animator scales set to 0.", Cat.GRAPHICS),
-        Feature("landscape", "Lock Landscape", "Disables auto-rotate and locks the screen to landscape.", Cat.GRAPHICS),
         Feature(
-            "brightness", "Brightness Lock", "Disables adaptive brightness and locks the level.", Cat.GRAPHICS,
+            "saturation", "Color saturation", "SurfaceFlinger color saturation boost (1.0 = normal).", Cat.GRAPHICS,
+            defaultOpt = "1.2",
+        ),
+        Feature(
+            "color_mode", "Color mode", "Display color profile, if your screen supports it.", Cat.GRAPHICS,
+            options = listOf(Opt("0", "Natural"), Opt("1", "Vivid"), Opt("2", "High contrast")), defaultOpt = "1",
+        ),
+        Feature(
+            "lw_texture", "Game resolution", "Renders the game below native resolution for higher FPS and less heat (Android 13+ downscale, global resolution on older Android).",
+            Cat.GRAPHICS, defaultOpt = "0.7",
+        ),
+        Feature(
+            "fps_target", "FPS limit", "Game intervention FPS cap (Android 13+).", Cat.GRAPHICS, minSdk = 33,
+            options = listOf(Opt("30", "30"), Opt("60", "60"), Opt("90", "90"), Opt("120", "120")), defaultOpt = "60",
+        ),
+        Feature("msaa", "Anti-aliasing 4x MSAA", "Sharper edges in OpenGL ES games. Applies after the game restarts.", Cat.GRAPHICS, conflicts = setOf("light_texture")),
+        Feature(
+            "gpu_driver", "Graphics driver", "Updatable game driver, or ANGLE (OpenGL on Vulkan).", Cat.GRAPHICS, minSdk = 29,
+            options = listOf(Opt("game", "Game Driver"), Opt("angle", "ANGLE Vulkan")), defaultOpt = "game",
+        ),
+        Feature("skiavk", "HWUI Vulkan", "Vulkan pipeline for app UI rendering.", Cat.GRAPHICS, minSdk = 28, experimental = true),
+        Feature("landscape", "Lock landscape", "Disables auto-rotate and locks the screen to landscape.", Cat.GRAPHICS),
+        Feature(
+            "brightness", "Brightness lock", "Disables adaptive brightness and locks the level.", Cat.GRAPHICS,
             options = listOf(Opt("128", "50%"), Opt("192", "75%"), Opt("255", "100%")), defaultOpt = "192",
         ),
 
+        // ---------------- PERFORMANCE ----------------
+        Feature(
+            "game_mode", "Game Mode", "Android Game Mode for this game (cmd game mode).", Cat.PERFORMANCE, minSdk = 31,
+            options = listOf(Opt("standard", "Standard"), Opt("performance", "Performance"), Opt("battery", "Saver")), defaultOpt = "performance",
+        ),
+        Feature("perf_mode", "Fixed performance mode", "Locks CPU/GPU clocks for stability.", Cat.PERFORMANCE, minSdk = 31),
+        Feature(
+            "anim", "System animation", "Window, transition and animator speed.", Cat.PERFORMANCE,
+            options = listOf(Opt("1", "Normal"), Opt("0.5", "Fast"), Opt("0", "Off")), defaultOpt = "0.5",
+        ),
+        Feature("thermal", "Thermal limit unlock", "Overrides thermal status so throttling starts later.", Cat.PERFORMANCE, minSdk = 29, experimental = true),
+        Feature("kill_bg", "Clear RAM on launch", "Kills cached background processes before the game starts.", Cat.PERFORMANCE),
+        Feature("protect", "Protect game process", "Keeps the game out of Doze, standby buckets and app-idle.", Cat.PERFORMANCE),
+        Feature("doze_off", "Disable Doze", "Turns device idle (Doze) off while playing.", Cat.PERFORMANCE),
+        Feature("saver_off", "Force battery saver off", "Full clocks even if battery saver was on.", Cat.PERFORMANCE, conflicts = setOf("battery_saver")),
+        Feature("battery_saver", "Battery saver while playing", "Lower brightness, limit refresh rate, pause background sync.", Cat.PERFORMANCE, conflicts = setOf("saver_off", "perf_mode")),
+
         // ---------------- NETWORK ----------------
-        Feature("low_latency", "Wi-Fi Low Latency", "Forces Wi-Fi low-latency + high-performance mode.", Cat.NETWORK, minSdk = 29),
-        Feature("scan_off", "Stop Background Scans", "Stops always-on Wi-Fi/Bluetooth scanning that causes ping spikes.", Cat.NETWORK),
+        Feature("low_latency", "Wi-Fi low latency", "Forces Wi-Fi low-latency + high-performance mode.", Cat.NETWORK, minSdk = 29),
+        Feature("scan_off", "Stop background scans", "Stops always-on Wi-Fi/Bluetooth scanning that causes ping spikes.", Cat.NETWORK),
         Feature(
             "dns", "Fast Private DNS", "Switches Private DNS to a fast resolver.", Cat.NETWORK, minSdk = 28,
             options = listOf(Opt("one.one.one.one", "Cloudflare"), Opt("dns.google", "Google"), Opt("dns.adguard-dns.com", "AdGuard")),
         ),
-        Feature("data_saver_off", "Disable Data Saver", "Lifts background data restriction during the session.", Cat.NETWORK),
+        Feature("data_saver_off", "Disable data saver", "Lifts background data restriction during the session.", Cat.NETWORK),
 
         // ---------------- FOCUS ----------------
         Feature("dnd", "Do Not Disturb", "Priority-only DND while you play.", Cat.FOCUS, minSdk = 29),
-        Feature("headsup_off", "Block Heads-up", "No floating notification pop-ups over the game.", Cat.FOCUS),
-        Feature("screen_on", "Screen Always On", "Screen timeout set to 30 minutes.", Cat.FOCUS),
-        Feature("touch", "Touch Boost", "Shorter long-press / multi-press timeouts (+ vendor touch game mode with root).", Cat.FOCUS),
-        Feature("haptic_off", "Disable Haptics", "Turns off system haptic feedback.", Cat.FOCUS),
+        Feature("headsup_off", "Block heads-up", "No floating notification pop-ups over the game.", Cat.FOCUS),
+        Feature("screen_on", "Screen always on", "Screen timeout set to 30 minutes.", Cat.FOCUS),
+        Feature("touch", "Touch boost", "Shorter long-press / multi-press timeouts (+ vendor touch game mode with root).", Cat.FOCUS),
+        Feature("haptic_off", "Disable haptics", "Turns off system haptic feedback.", Cat.FOCUS),
 
         // ---------------- ROOT ----------------
-        Feature("cpu_gov", "CPU Performance Governor", "All CPU clusters switched to the 'performance' governor.", Cat.ROOT, root = true),
-        Feature("gpu_boost", "GPU Max Clock", "GPU devfreq governor to performance, Adreno clocks/bus forced on.", Cat.ROOT, root = true),
-        Feature("top_app", "Top-App Boost", "Raises schedtune/uclamp boost for the foreground app.", Cat.ROOT, root = true),
-        Feature("affinity", "Big-Core Affinity", "Pins the game's threads to the big/prime CPU cores.", Cat.ROOT, root = true),
-        Feature("priority", "High Process Priority", "renice -10 and real-time I/O class for the game.", Cat.ROOT, root = true),
-        Feature("drop_caches", "Deep RAM Clean", "sync + drop page caches + compact memory before launch.", Cat.ROOT, root = true),
-        Feature("io_boost", "I/O Boost", "Larger read-ahead and no I/O stats on storage queues.", Cat.ROOT, root = true),
+        Feature("cpu_gov", "CPU performance governor", "All CPU clusters on the 'performance' governor.", Cat.ROOT, root = true),
+        Feature("gpu_boost", "GPU max clock", "GPU devfreq governor to performance, Adreno clocks/bus forced on.", Cat.ROOT, root = true),
+        Feature("top_app", "Top-app boost", "Raises schedtune/uclamp boost for the foreground app.", Cat.ROOT, root = true),
+        Feature("affinity", "Big-core affinity", "Pins the game's threads to the big/prime CPU cores.", Cat.ROOT, root = true),
+        Feature("priority", "High process priority", "renice -10 and real-time I/O class for the game.", Cat.ROOT, root = true),
+        Feature("drop_caches", "Deep RAM clean", "sync + drop page caches + compact memory before launch.", Cat.ROOT, root = true),
+        Feature("io_boost", "I/O boost", "Larger read-ahead and no I/O stats on storage queues.", Cat.ROOT, root = true),
 
         // ---------------- MONITOR ----------------
         Feature(
-            "hud", "Floating Monitor", "In-game overlay with FPS, CPU, GPU, temperature, battery and ping.", Cat.MONITOR,
+            "hud", "Floating monitor", "In-game overlay with FPS, CPU, GPU, temperature, battery and ping.", Cat.MONITOR,
             options = listOf(Opt("compact", "Compact"), Opt("full", "Full")), defaultOpt = "full",
         ),
+
+        // ---------------- LIGHT TEXTURE (own page) ----------------
+        Feature(
+            "light_texture", "Light Texture", "Lower texture detail through ANGLE (texture LOD offset). OpenGL ES games only.",
+            Cat.TEXTURE, minSdk = 29, options = TEXTURE_LEVELS.drop(1), defaultOpt = "1", conflicts = setOf("msaa"),
+        ),
+        Feature("lt_sharp", "Sharp pixels", "Blocky texture edges (nearest filtering).", Cat.TEXTURE, minSdk = 29),
+        Feature("lt_steps", "Hard distance steps", "Near-to-far detail changes become stepped (nearest mip).", Cat.TEXTURE, minSdk = 29),
     )
 
     private val byId = all.associateBy { it.id }
