@@ -1,0 +1,150 @@
+package com.zy.gamespace.monitor
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import com.zy.gamespace.shell.ShellManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
+
+data class Stats(
+    val fps: Int? = null,
+    val cpu: Int? = null,
+    val cpuMhz: Int? = null,
+    val gpu: Int? = null,
+    val gpuMhz: Int? = null,
+    val ramPct: Int = 0,
+    val ramUsedMb: Long = 0,
+    val ramTotalMb: Long = 0,
+    val battery: Int = 0,
+    val batTemp: Float = 0f,
+    val cpuTemp: Float? = null,
+    val currentMa: Int? = null,
+    val voltage: Float = 0f,
+    val charging: Boolean = false,
+    val ping: Int? = null,
+)
+
+/** Collects live device stats. One shell round-trip per sample keeps the overhead tiny. */
+class StatsMonitor(private val ctx: Context) {
+    private var lastFrames = -1L
+    private var lastFramesT = 0L
+    private var lastIdle = 0L
+    private var lastTotal = 0L
+    private var tick = 0
+    private var lastPing: Int? = null
+    private var last = Stats()
+
+    suspend fun sample(): Stats = withContext(Dispatchers.IO) {
+        tick++
+        val am = ctx.getSystemService(ActivityManager::class.java)
+        val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        val bm = ctx.getSystemService(BatteryManager::class.java)
+        val bi = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val temp = (bi?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+        val volt = (bi?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0) / 1000f
+        val status = bi?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val curRaw = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        val currentMa = if (curRaw == Int.MIN_VALUE || curRaw == 0) null
+        else (if (kotlin.math.abs(curRaw) > 20_000) curRaw / 1000 else curRaw)
+
+        var fps: Int? = null
+        var cpu: Int? = null
+        var gpu: Int? = null
+        var gpuMhz: Int? = null
+        var cpuTemp: Float? = null
+        var cpuMhz: Int? = readCpuFreqDirect()
+
+        val st = ShellManager.status.value
+        if (st.anyGranted) {
+            val r = ShellManager.exec(PROBE, 4_000)
+            if (r.code >= 0) {
+                val parts = (r.out + "\n").split("#--#")
+                // 0: SurfaceFlinger frame counter
+                Regex("Parcel\\(([0-9a-fA-F]+)").find(parts.getOrNull(0) ?: "")?.groupValues?.get(1)?.toLongOrNull(16)?.let { frames ->
+                    val now = System.nanoTime()
+                    if (lastFrames >= 0 && frames >= lastFrames) {
+                        val dt = (now - lastFramesT) / 1e9
+                        if (dt > 0.2) fps = ((frames - lastFrames) / dt).toInt().coerceIn(0, 240)
+                    }
+                    lastFrames = frames; lastFramesT = now
+                }
+                // 1: /proc/stat
+                parts.getOrNull(1)?.trim()?.split(Regex("\\s+"))?.drop(1)?.mapNotNull { it.toLongOrNull() }?.let { v ->
+                    if (v.size >= 4) {
+                        val idle = v[3] + (v.getOrNull(4) ?: 0)
+                        val total = v.sum()
+                        if (lastTotal > 0 && total > lastTotal) cpu = (100 * (1 - (idle - lastIdle).toDouble() / (total - lastTotal))).toInt().coerceIn(0, 100)
+                        lastIdle = idle; lastTotal = total
+                    }
+                }
+                // 2: GPU busy
+                Regex("(\\d+)").find(parts.getOrNull(2) ?: "")?.groupValues?.get(1)?.toIntOrNull()?.let { gpu = it.coerceIn(0, 100) }
+                // 3: GPU clock
+                Regex("(\\d+)").find(parts.getOrNull(3) ?: "")?.groupValues?.get(1)?.toLongOrNull()?.let {
+                    gpuMhz = (if (it > 10_000_000) it / 1_000_000 else if (it > 10_000) it / 1000 else it).toInt()
+                }
+                // 4: CPU freqs
+                parts.getOrNull(4)?.lines()?.mapNotNull { it.trim().toLongOrNull() }?.maxOrNull()?.let { cpuMhz = (it / 1000).toInt() }
+                // 5: CPU temp
+                parts.getOrNull(5)?.lines()?.mapNotNull { it.trim().toLongOrNull() }?.filter { it in 1..200_000 }?.maxOrNull()?.let {
+                    cpuTemp = if (it > 1000) it / 1000f else it.toFloat()
+                }
+            }
+        }
+
+        if (tick % 3 == 1) lastPing = ping()
+
+        Stats(
+            fps = fps ?: last.fps.takeIf { lastFrames >= 0 },
+            cpu = cpu ?: last.cpu,
+            cpuMhz = cpuMhz,
+            gpu = gpu,
+            gpuMhz = gpuMhz,
+            ramPct = (100 * (mi.totalMem - mi.availMem) / mi.totalMem.coerceAtLeast(1)).toInt(),
+            ramUsedMb = (mi.totalMem - mi.availMem) / 1048576,
+            ramTotalMb = mi.totalMem / 1048576,
+            battery = level,
+            batTemp = temp,
+            cpuTemp = cpuTemp,
+            currentMa = currentMa,
+            voltage = volt,
+            charging = charging,
+            ping = lastPing,
+        ).also { last = it }
+    }
+
+    private fun readCpuFreqDirect(): Int? = try {
+        (0 until 16).mapNotNull { File("/sys/devices/system/cpu/cpu$it/cpufreq/scaling_cur_freq").takeIf { f -> f.canRead() }?.readText()?.trim()?.toLongOrNull() }
+            .maxOrNull()?.let { (it / 1000).toInt() }
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun ping(): Int? = try {
+        val t = System.nanoTime()
+        Socket().use { it.connect(InetSocketAddress("1.1.1.1", 443), 1500) }
+        ((System.nanoTime() - t) / 1_000_000).toInt()
+    } catch (_: Throwable) {
+        null
+    }
+
+    companion object {
+        private const val SEP = "echo '#--#'"
+        private val PROBE = listOf(
+            "service call SurfaceFlinger 1013 2>/dev/null | head -n 1",
+            "head -n 1 /proc/stat 2>/dev/null",
+            "cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage 2>/dev/null || cat /sys/kernel/gpu/gpu_busy 2>/dev/null || cat /sys/class/misc/mali0/device/utilization 2>/dev/null",
+            "cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null || cat /sys/kernel/gpu/gpu_clock 2>/dev/null || cat /sys/class/misc/mali0/device/clock 2>/dev/null",
+            "cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq 2>/dev/null",
+            "for z in /sys/class/thermal/thermal_zone*; do case \"\$(cat \$z/type 2>/dev/null)\" in *cpu*|*CPU*|*tsens_tz_sensor*|*soc_max*|*mtktscpu*|*cpu-*) cat \$z/temp 2>/dev/null;; esac; done",
+        ).joinToString("; $SEP; ")
+    }
+}
