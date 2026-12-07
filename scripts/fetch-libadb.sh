@@ -30,7 +30,7 @@ declare -A ELF=(
   [arm64-v8a]='aarch64'
   [armeabi-v7a]='ARM, EABI'
   [x86_64]='x86-64'
-  [x86]='80386'
+  [x86]='80386|i386'
 )
 
 ok=0
@@ -63,7 +63,7 @@ for abi in arm64-v8a armeabi-v7a x86_64 x86; do
   esac
   bin=""
   while IFS= read -r cand; do
-    if file -L "$cand" | grep -q "ELF" && file -L "$cand" | grep -q "${ELF[$abi]}"; then bin="$cand"; break; fi
+    if file -L "$cand" | grep -q "ELF" && file -L "$cand" | grep -qE "${ELF[$abi]}"; then bin="$cand"; break; fi
   done < <(find "$work/x" -type f -name adb)
   if [ -z "$bin" ]; then echo "::warning::[$abi] no matching adb ELF inside archive"; continue; fi
   mkdir -p "$DEST/$abi"
