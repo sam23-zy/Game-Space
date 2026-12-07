@@ -41,6 +41,14 @@ object Notifs {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** Opens a confirmation dialog first; the restore itself runs only after the user agrees. */
+    private fun restoreAction(ctx: Context): PendingIntent = PendingIntent.getActivity(
+        ctx, 2,
+        Intent(ctx, com.zy.gamespace.ui.RestoreConfirmActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     fun preparing(ctx: Context, label: String) = NotificationCompat.Builder(ctx, CH_BOOST)
         .setSmallIcon(R.drawable.ic_notif)
         .setColor(RED)
@@ -62,11 +70,12 @@ object Notifs {
             .setColor(RED)
             .setColorized(true)
             .setContentTitle("Game Space active • $label")
-            .setContentText("${ok.size + extra.size} features active — auto-off when the game closes")
+            .setContentText("${ok.size + extra.size} features active • RESTORE resets all and closes the game")
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n").ifEmpty { "No features selected" }))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openSpace(ctx))
+            .addAction(0, "RESTORE", restoreAction(ctx))
             .addAction(0, "DISABLE ALL", stopAction(ctx))
             .addAction(0, "GAME SPACE", openSpace(ctx))
             .build()

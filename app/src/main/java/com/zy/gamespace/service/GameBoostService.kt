@@ -53,6 +53,15 @@ class GameBoostService : Service() {
                 goForeground(Notifs.preparing(this, "Restoring"))
                 scope.launch { stopSession("Disabled", "All features turned off and settings restored.") }
             }
+            ACTION_RESTORE -> {
+                // From the notification (after the user confirmed): close the game, then revert everything.
+                val pkg = currentPkg ?: (BoostSession.state.value as? SessionState.Active)?.pkg
+                goForeground(Notifs.preparing(this, "Restoring"))
+                scope.launch {
+                    if (pkg != null) ShellManager.exec("am force-stop $pkg")
+                    stopSession("Restored", "All features reset and the game was closed.")
+                }
+            }
             else -> {
                 // Restarted by the system without a session: clean up and leave.
                 goForeground(Notifs.preparing(this, "Restoring"))
@@ -200,12 +209,17 @@ class GameBoostService : Service() {
     companion object {
         const val ACTION_START = "com.zy.gamespace.START"
         const val ACTION_STOP = "com.zy.gamespace.STOP"
+        const val ACTION_RESTORE = "com.zy.gamespace.RESTORE"
         const val EXTRA_PKG = "pkg"
 
         fun start(ctx: Context, pkg: String) {
             ContextCompat.startForegroundService(
                 ctx, Intent(ctx, GameBoostService::class.java).setAction(ACTION_START).putExtra(EXTRA_PKG, pkg)
             )
+        }
+
+        fun restore(ctx: Context) {
+            ctx.startService(Intent(ctx, GameBoostService::class.java).setAction(ACTION_RESTORE))
         }
 
         fun stop(ctx: Context) {

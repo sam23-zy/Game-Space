@@ -173,6 +173,9 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: Strin
     var staminaOpen by remember { mutableStateOf(false) }
     var coreAsk by remember { mutableStateOf(false) }
     var adbOpen by remember { mutableStateOf(false) }
+    var exitAsk by remember { mutableStateOf(false) }
+    // Back (and the power button) ask before leaving Game Space. The Light Texture page handles its own back.
+    androidx.activity.compose.BackHandler(enabled = !textureOpen) { exitAsk = true }
     // Every time Game Space comes back, re-validate the core; if none answers, ask for it again.
     LaunchedEffect(core.anyGranted, core.checking) {
         if (core.anyGranted) coreAsk = false
@@ -234,7 +237,7 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: Strin
     Box(Modifier.fillMaxSize()) {
         SpaceBackground()
         Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
-            Rail(page, onPage = { page = it }, onPower = onExit, active = session is SessionState.Active)
+            Rail(page, onPage = { page = it }, onPower = { exitAsk = true }, active = session is SessionState.Active)
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
                 val compact = maxHeight < 360.dp
                 AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { p ->
@@ -297,6 +300,20 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: Strin
     if (coreAsk && !adbOpen) CoreAskDialog(core, onAdb = { adbOpen = true }, onDismiss = { coreAsk = false })
     if (adbOpen) AdbDialog { adbOpen = false }
     if (staminaOpen) StaminaDialog { staminaOpen = false }
+    if (exitAsk) GlassDialog({ exitAsk = false }, "Exit Game Space?") {
+        val act = session as? SessionState.Active
+        Text(
+            if (act != null) "${act.label} is still boosted: its features stay on until the game is closed or you press DISABLE ALL in the notification."
+            else "You can come back any time from Home.",
+            color = GS.Dim, fontSize = 13.sp, lineHeight = 18.sp,
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            SmallButton("CANCEL", primary = false) { exitAsk = false }
+            Spacer(Modifier.width(8.dp))
+            SmallButton("EXIT") { exitAsk = false; onExit() }
+        }
+    }
 }
 
 @Composable

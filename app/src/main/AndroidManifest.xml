@@ -56,6 +56,14 @@
         </activity>
 
         <activity
+            android:name=".ui.RestoreConfirmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:theme="@style/Theme.GameSpace.Translucent" />
+
+        <activity
             android:name=".ui.GameSpaceActivity"
             android:exported="false"
             android:launchMode="singleTask"

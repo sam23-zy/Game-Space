@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlin.math.abs
@@ -87,11 +88,51 @@ object TexturePreview {
     }
 }
 
+/** Separable box blur on ARGB pixels (radius in pixels). */
+private fun boxBlur(src: IntArray, w: Int, h: Int, r: Int): IntArray {
+    if (r <= 0) return src
+    fun pass(inp: IntArray, horizontal: Boolean): IntArray {
+        val out = IntArray(inp.size)
+        val len = if (horizontal) w else h
+        val lines = if (horizontal) h else w
+        for (l in 0 until lines) {
+            for (i in 0 until len) {
+                var rs = 0; var gs = 0; var bs = 0; var n = 0
+                for (k in -r..r) {
+                    val j = (i + k).coerceIn(0, len - 1)
+                    val c = if (horizontal) inp[l * w + j] else inp[j * w + l]
+                    rs += (c shr 16) and 0xFF; gs += (c shr 8) and 0xFF; bs += c and 0xFF; n++
+                }
+                val idx = if (horizontal) l * w + i else i * w + l
+                out[idx] = (0xFF shl 24) or ((rs / n) shl 16) or ((gs / n) shl 8) or (bs / n)
+            }
+        }
+        return out
+    }
+    return pass(pass(src, true), false)
+}
+
+/**
+ * Final preview at a fixed 320 px. The upscaling is done here, not by the GPU, so the result is the
+ * same on every phone: Sharp pixels = nearest-neighbour blocks, otherwise a smooth bilinear blur.
+ */
+private fun preview(level: Int, sharp: Boolean, steps: Boolean): ImageBitmap {
+    val small = TexturePreview.render(level, steps).asAndroidBitmap()
+    if (level == 0) return small.asImageBitmap()
+    val out = 320
+    if (sharp) return Bitmap.createScaledBitmap(small, out, out, false).asImageBitmap()
+    // soft: blur the low-res texels a little, upscale bilinearly, then smooth the upscale seams
+    val w = small.width
+    val px = IntArray(w * w).also { small.getPixels(it, 0, w, 0, 0, w, w) }
+    val soft = Bitmap.createBitmap(boxBlur(px, w, w, 1), w, w, Bitmap.Config.ARGB_8888)
+    val big = Bitmap.createScaledBitmap(soft, out, out, true)
+    val bp = IntArray(out * out).also { big.getPixels(it, 0, out, 0, 0, out, out) }
+    val r = (out / w / 3).coerceIn(1, 6)
+    return Bitmap.createBitmap(boxBlur(bp, out, out, r), out, out, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
 @Composable
 fun TexturePreviewImage(level: Int, sharp: Boolean, steps: Boolean, modifier: Modifier) {
-    val bmp = remember(level, steps) { TexturePreview.render(level, steps) }
-    Image(
-        bmp, null, modifier, contentScale = ContentScale.FillBounds,
-        filterQuality = if (sharp || level == 0) FilterQuality.None else FilterQuality.Low,
-    )
+    val bmp = remember(level, sharp, steps) { preview(level, sharp, steps) }
+    Image(bmp, null, modifier, contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.Low)
 }
