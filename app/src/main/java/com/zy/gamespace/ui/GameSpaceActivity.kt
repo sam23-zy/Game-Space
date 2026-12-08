@@ -281,7 +281,7 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, startTask: Str
         }
 
         // Tool / task page (AOT compile, cleaning…), opened from Tuning › Tools.
-        val taskDef = taskOpen?.let { com.zy.gamespace.feature.Tasks[it] }
+        val taskDef = taskOpen?.let { com.zy.gamespace.feature.ToolGroups[it] ?: com.zy.gamespace.feature.ToolGroups.ofTask(it) }
         AnimatedVisibility(
             taskDef != null,
             enter = fadeIn() + androidx.compose.animation.slideInVertically { it / 6 },
@@ -292,7 +292,7 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, startTask: Str
             Box(Modifier.fillMaxSize().background(GS.Bg).clickable(enabled = true, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {}) {
                 SpaceBackground()
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 18.dp, vertical = 12.dp)) {
-                    TaskPage(d, games, selected, { selected = it }, core, onBack = { taskOpen = null })
+                    ToolPage(d, games, selected, { selected = it }, core, onBack = { taskOpen = null })
                 }
             }
         }

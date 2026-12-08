@@ -61,6 +61,8 @@ import kotlinx.coroutines.launch
 import com.zy.gamespace.feature.RunState
 import com.zy.gamespace.feature.TaskRunner
 import com.zy.gamespace.feature.Tasks
+import com.zy.gamespace.feature.ToolGroups
+import com.zy.gamespace.feature.ToolStatus
 
 @Composable
 fun GamePicker(games: List<String>, selected: String?, onSelect: (String) -> Unit) {
@@ -219,7 +221,7 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
                 Section(Cat.FOCUS, sel, core, ::set)
                 Section(Cat.ROOT, sel, core, ::set)
                 Section(Cat.MONITOR, sel, core, ::set)
-                ToolsSection(onTool)
+                ToolsSection(selected, core, onTool)
                 Spacer(Modifier.height(8.dp))
                 Text("All settings are restored when you exit the game.", color = GS.Faint, fontSize = 11.sp)
             }
@@ -305,40 +307,53 @@ fun FeatureSwitch(f: Feature, sel: Map<String, String>, core: CoreStatus, set: (
 // ---------------- one-shot tools (each opens its own Task page) ----------------
 
 @Composable
-private fun ToolsSection(onTool: (String) -> Unit) {
+private fun ToolsSection(selected: String?, core: CoreStatus, onTool: (String) -> Unit) {
+    val ctx = LocalContext.current
     val cur by TaskRunner.state.collectAsState()
     val history by TaskRunner.history.collectAsState()
+    val snaps by ToolStatus.snaps.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(selected, core.anyGranted, core.hasRoot) { ToolStatus.refreshAll(ctx, selected, core.anyGranted, core.hasRoot) }
     Spacer(Modifier.height(14.dp))
     Text("TOOLS", color = GS.Blue, fontSize = 11.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Bold)
-    Text("Each tool opens a page with live steps, status and the result.", color = GS.Faint, fontSize = 11.sp)
+    Text("Similar tools share one page with live status, steps and the result.", color = GS.Faint, fontSize = 11.sp)
     Spacer(Modifier.height(4.dp))
-    Tasks.all.forEach { t ->
-        val running = cur?.taskId == t.id && cur?.state == RunState.RUNNING
-        val last = history[t.id]
-        val accent = taskColor(t)
+    ToolGroups.all.forEach { g ->
+        val running = cur?.taskId in g && cur?.state == RunState.RUNNING
+        val last = g.actions.mapNotNull { history[it.id] }.maxByOrNull { it.endedAt ?: 0L }
+        val accent = groupColor(g.kind)
+        val snap = snaps[g.id]
         Row(
             Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .035f))
                 .border(1.dp, if (running) accent.copy(alpha = .6f) else GS.Line, RoundedCornerShape(14.dp))
-                .clickable { onTool(t.id) }.padding(horizontal = 10.dp, vertical = 8.dp),
+                .clickable { onTool(g.id) }.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconBadge(taskIcon(t.id), 34.dp, accent)
+            IconBadge(groupIcon(g.id), 36.dp, accent)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(t.title, color = GS.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.title, color = GS.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(6.dp))
+                    Text(g.actions.joinToString(" · ") { it.short }, color = GS.Faint, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                // Live status headline (Unknown without a core).
+                val head = snap?.items?.take(2)?.joinToString("  •  ") { "${it.label}: ${it.value}" }
                 Text(
                     when {
-                        running -> "Running…"
-                        last != null -> last.summary ?: ""
-                        else -> t.desc
+                        snap == null || (snap.loading && snap.items.isEmpty()) -> "Reading status…"
+                        else -> head ?: ""
                     },
-                    color = when {
-                        running -> accent
-                        last?.state == RunState.FAILED -> GS.Red
-                        last != null -> GS.Green
-                        else -> GS.Dim
-                    },
+                    color = if (snap?.items?.any { it.value == "Unknown" } == true) GS.Faint else accent,
                     fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (running || last != null) Text(
+                    if (running) "Running ${Tasks[cur?.taskId ?: ""]?.short ?: ""}…" else "Last: ${Tasks[last!!.taskId]?.short} • ${last.summary ?: ""}",
+                    color = when {
+                        running -> GS.Amber
+                        last?.state == RunState.FAILED -> GS.Red
+                        else -> GS.Green
+                    },
+                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             if (running) CircularProgressIndicator(Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)

@@ -12,10 +12,10 @@ Ukuran APK release ±3,6 MB (tanpa libadb) · minSdk 24 (Android 7) · targetSdk
 | ![](docs/screenshots/gs_games.jpg) | ![](docs/screenshots/gs_performance.jpg) |
 | **Battery** | **Tuning (per game)** |
 | ![](docs/screenshots/gs_battery.jpg) | ![](docs/screenshots/gs_tune.jpg) |
-| **Light Texture (halaman sendiri, dibuka dari Select Game)** | **Tools: halaman tugas (AOT compile)** |
-| ![](docs/screenshots/gs_texture.jpg) | ![](docs/screenshots/task_aot.jpg) |
-| **Hasil tugas (Clean RAM)** | |
-| ![](docs/screenshots/task_ram_done.jpg) | |
+| **Light Texture (halaman sendiri, dibuka dari Select Game)** | **Tools: Game compile (Full / Balanced + Reset, status live)** |
+| ![](docs/screenshots/gs_texture.jpg) | ![](docs/screenshots/tool_compile.jpg) |
+| **Tools: Cleaner (hasil Clean RAM)** | |
+| ![](docs/screenshots/tool_clean_done.jpg) | |
 
 ## Alur
 
@@ -32,10 +32,17 @@ Ukuran APK release ±3,6 MB (tanpa libadb) · minSdk 24 (Android 7) · targetSdk
    - **Tuning** (per game): refresh rate, color saturation (0.8–2.0x), color mode, resolusi game (50–100%), FPS limit, 4x MSAA,
      graphics driver (Default / Game Driver / ANGLE), Game Mode (Standard / Boost / Saver), fixed performance, animasi sistem,
      plus semua toggle Network / Focus / Root Boost / Monitor dan Tools.
-   - **Tools** (di Tuning): setiap tool membuka **satu halaman tugas** dengan langkah-langkah live, status (READY / RUNNING /
-     DONE / FAILED), cincin progres + timer, log perintah, dan hasil sebelum → sesudah. Tugas tetap berjalan walau halaman ditutup.
-     Tool: Optimize game (AOT `speed`), Balanced compile (`speed-profile`), Reset compile, Clear game cache, Trim all caches,
-     Clean RAM, Storage TRIM, Force stop game, Reset display, Reset battery stats.
+   - **Tools** (di Tuning): tool yang mirip digabung jadi **satu kartu dan satu halaman**:
+     - **Game compile**: Full (AOT `speed`) / Balanced (`speed-profile`), tombol **Reset** di halaman yang sama.
+       Status: *compiler filter* game sekarang + artinya, dan alasan compile terakhir.
+     - **Cleaner**: Game cache / All caches / RAM / Stop game. Status: storage kosong, RAM tersedia, ukuran cache game, proses game.
+     - **System maintenance**: Storage TRIM / Reset display / Battery stats. Status: resolusi & density (default atau diubah),
+       maintenance terakhir, buffer riwayat baterai, level & suhu baterai.
+
+     **Status terkini** dibaca ulang setiap halaman/kartu dibuka, saat game atau core berubah, setelah tugas selesai, dan lewat tombol ↻.
+     Data yang butuh shell tampil **Unknown** kalau core (Shizuku / Root / LibADB) tidak aktif; storage, RAM dan baterai tetap terbaca.
+     Saat dijalankan: langkah live, status (READY / RUNNING / DONE / FAILED), cincin progres + timer, log perintah, dan hasil
+     sebelum → sesudah. Tugas tetap berjalan walau halaman ditutup.
    - **Light Texture**: halaman penuh tersendiri yang hanya dibuka dari tombol *Light Texture* di Select Game
      (tidak ada di menu). Preset Smooth / Retro / Full Blocky / Custom, slider detail (Original → Extreme),
      Sharp Pixels, Hard Distance Steps, preview langsung, aktif per game.

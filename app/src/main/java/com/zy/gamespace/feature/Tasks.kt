@@ -74,19 +74,23 @@ data class TaskDef(
     val warning: String? = null,
     val steps: () -> List<TaskStep>,
     val summary: TaskCtx.(ms: Long) -> String,
+    /** Short name for the action selector. */
+    val short: String = title,
+    /** Shown as a secondary button (e.g. "Reset") instead of in the selector. */
+    val secondary: Boolean = false,
 )
 
 object Tasks {
-    private fun fmtMb(bytes: Long): String = if (bytes >= 1L shl 30) "%.2f GB".format(bytes / (1024f * 1024f * 1024f)) else "${bytes / (1024 * 1024)} MB"
+    fun fmtMb(bytes: Long): String = if (bytes >= 1L shl 30) "%.2f GB".format(bytes / (1024f * 1024f * 1024f)) else "${bytes / (1024 * 1024)} MB"
     fun fmtMs(ms: Long): String = if (ms < 1000) "${ms} ms" else if (ms < 60_000) "%.1f s".format(ms / 1000f) else "${ms / 60_000}m ${(ms / 1000) % 60}s"
 
-    private fun freeStorage(): Long = StatFs(Environment.getDataDirectory().path).availableBytes
-    private fun freeRam(ctx: Context): Long =
+    fun freeStorage(): Long = StatFs(Environment.getDataDirectory().path).availableBytes
+    fun freeRam(ctx: Context): Long =
         ActivityManager.MemoryInfo().also { (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }.availMem
 
     /** ART compiler filter of the game's base APK, e.g. "speed-profile", "speed", "verify". */
     private suspend fun TaskCtx.compileFilter(pkg: String): String {
-        val r = sh("pm art dump $pkg 2>/dev/null || dumpsys package dexopt", 60_000)
+        val r = sh("pm art dump $pkg 2>/dev/null || dumpsys package $pkg", 60_000)
         val text = r.out
         val block = text.indexOf("[$pkg]").let { i -> if (i >= 0) text.substring(i).let { s -> s.substring(0, s.indexOf("\n[", 1).takeIf { it > 0 } ?: s.length) } else text }
         return Regex("status=([A-Za-z_-]+)").find(block)?.groupValues?.get(1) ?: "unknown"
@@ -106,8 +110,8 @@ object Tasks {
         "Free: ${fmtMb(after)}"
     }
 
-    private fun compileTask(id: String, title: String, desc: String, mode: String?, est: String) = TaskDef(
-        id, title, desc, "Compile", needsGame = true, est = est,
+    private fun compileTask(id: String, title: String, desc: String, mode: String?, est: String, short: String) = TaskDef(
+        id, title, desc, "Compile", needsGame = true, est = est, short = short, secondary = mode == null,
         warning = "The game is closed while it compiles.",
         steps = {
             listOf(
@@ -137,13 +141,13 @@ object Tasks {
     val all: List<TaskDef> = listOf(
         compileTask(
             "aot", "Optimize game (AOT)", "Full ahead-of-time compile (dex2oat speed): faster loading and fewer stutters. Uses more storage.",
-            "speed", "10 s – 3 min",
+            "speed", "10 s – 3 min", "Full (speed)",
         ),
         compileTask(
             "aot_profile", "Balanced compile", "Compile only the code the game really uses (speed-profile). Good balance of speed and size.",
-            "speed-profile", "5 s – 1 min",
+            "speed-profile", "5 s – 1 min", "Balanced",
         ),
-        compileTask("aot_reset", "Reset compile", "Return the game to Android's default compilation.", null, "5 – 30 s"),
+        compileTask("aot_reset", "Reset compile", "Return the game to Android's default compilation.", null, "5 – 30 s", "Reset"),
         TaskDef(
             "cache", "Clear game cache", "Deletes only the game's cache files. Your progress, login and data stay.", "Clean", needsGame = true,
             steps = {
@@ -163,6 +167,7 @@ object Tasks {
                 )
             },
             summary = { ms -> "Freed ${fmtMb((vars["freed"] as? Long ?: 0L).coerceAtLeast(0))} in ${fmtMs(ms)}" },
+            short = "Game cache",
         ),
         TaskDef(
             "trim_caches", "Trim all caches", "Asks Android to free the cache of every app.", "Clean", est = "5 – 30 s",
@@ -174,6 +179,7 @@ object Tasks {
                 )
             },
             summary = { ms -> "Freed ${fmtMb((vars["freed"] as? Long ?: 0L).coerceAtLeast(0))} in ${fmtMs(ms)}" },
+            short = "All caches",
         ),
         TaskDef(
             "ram", "Clean RAM", "Stops background apps (and drops kernel caches with root) to give the game more memory.", "Clean",
@@ -198,6 +204,7 @@ object Tasks {
                 )
             },
             summary = { ms -> "+${fmtMb((vars["freed"] as? Long ?: 0L).coerceAtLeast(0))} RAM in ${fmtMs(ms)}" },
+            short = "RAM",
         ),
         TaskDef(
             "fstrim", "Storage TRIM", "Runs fstrim on internal storage so writes stay fast. Android finishes it in the background.", "Storage",
@@ -212,6 +219,7 @@ object Tasks {
                 )
             },
             summary = { ms -> "TRIM requested in ${fmtMs(ms)} • finishing in background" },
+            short = "Storage TRIM",
         ),
         TaskDef(
             "force_stop", "Force stop game", "Kills the selected game completely.", "Game", needsGame = true,
@@ -229,6 +237,7 @@ object Tasks {
                 )
             },
             summary = { ms -> "Game stopped in ${fmtMs(ms)}" },
+            short = "Stop game",
         ),
         TaskDef(
             "display", "Reset display", "Restores the screen resolution and density to the phone's defaults.", "Game",
@@ -250,11 +259,13 @@ object Tasks {
                 )
             },
             summary = { ms -> "Display restored in ${fmtMs(ms)}" },
+            short = "Reset display",
         ),
         TaskDef(
             "batt_stats", "Reset battery stats", "Clears Android's battery usage history.", "Storage",
             steps = { listOf(TaskStep("Reset battery history") { sh("dumpsys batterystats --reset"); "Done" }) },
             summary = { ms -> "Battery stats reset in ${fmtMs(ms)}" },
+            short = "Battery stats",
         ),
     )
 
