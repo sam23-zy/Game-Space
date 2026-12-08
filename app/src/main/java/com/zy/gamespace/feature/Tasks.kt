@@ -76,8 +76,6 @@ data class TaskDef(
     val summary: TaskCtx.(ms: Long) -> String,
     /** Short name for the action selector. */
     val short: String = title,
-    /** Shown as a secondary button (e.g. "Reset") instead of in the selector. */
-    val secondary: Boolean = false,
 )
 
 object Tasks {
@@ -110,8 +108,8 @@ object Tasks {
         "Free: ${fmtMb(after)}"
     }
 
-    private fun compileTask(id: String, title: String, desc: String, mode: String?, est: String, short: String) = TaskDef(
-        id, title, desc, "Compile", needsGame = true, est = est, short = short, secondary = mode == null,
+    private fun compileTask(id: String, title: String, desc: String, mode: String, est: String, short: String) = TaskDef(
+        id, title, desc, "Compile", needsGame = true, est = est, short = short,
         warning = "The game is closed while it compiles.",
         steps = {
             listOf(
@@ -119,10 +117,9 @@ object Tasks {
                     val f = compileFilter(pkgOrFail()); vars["f0"] = f; "Filter: $f"
                 },
                 TaskStep("Close the game") { sh("am force-stop ${pkgOrFail()}"); "Closed" },
-                TaskStep(if (mode == null) "Reset compilation" else "Compile with dex2oat ($mode)") {
+                TaskStep("Compile with dex2oat ($mode)") {
                     val p = pkgOrFail()
-                    val r = if (mode == null) sh("cmd package compile --reset $p", 600_000)
-                    else sh("cmd package compile -m $mode -f $p", 900_000)
+                    val r = sh("cmd package compile -m $mode -f $p", 900_000)
                     if (!r.ok || r.out.contains("Failure", true) || r.out.contains("Error", true)) fail(r.out.lines().firstOrNull { it.isNotBlank() }?.take(90) ?: "exit ${r.code}")
                     "Success"
                 },
@@ -130,12 +127,12 @@ object Tasks {
                     val after = compileFilter(pkgOrFail())
                     val before = vars["f0"] as? String ?: "?"
                     vars["f1"] = after
-                    metric(Metric("Compiler filter", before, after, good = if (mode == null) null else after.startsWith(mode.substringBefore('-'))))
+                    metric(Metric("Compiler filter", before, after, good = after.startsWith(mode.substringBefore('-'))))
                     "Filter: $after"
                 },
             )
         },
-        summary = { ms -> "${if (mode == null) "Reset" else "Compiled"} in ${fmtMs(ms)} • now ${vars["f1"] ?: "?"}" },
+        summary = { ms -> "Compiled in ${fmtMs(ms)} • now ${vars["f1"] ?: "?"}" },
     )
 
     val all: List<TaskDef> = listOf(
@@ -147,7 +144,6 @@ object Tasks {
             "aot_profile", "Balanced compile", "Compile only the code the game really uses (speed-profile). Good balance of speed and size.",
             "speed-profile", "5 s – 1 min", "Balanced",
         ),
-        compileTask("aot_reset", "Reset compile", "Return the game to Android's default compilation.", null, "5 – 30 s", "Reset"),
         TaskDef(
             "cache", "Clear game cache", "Deletes only the game's cache files. Your progress, login and data stay.", "Clean", needsGame = true,
             steps = {
@@ -238,28 +234,6 @@ object Tasks {
             },
             summary = { ms -> "Game stopped in ${fmtMs(ms)}" },
             short = "Stop game",
-        ),
-        TaskDef(
-            "display", "Reset display", "Puts the screen resolution and density back to the phone's original values. Use it if the screen looks too big, too small or blurry after a resolution change or another tool.", "Game",
-            steps = {
-                listOf(
-                    TaskStep("Read display") {
-                        val s = sh("wm size").out.lines().lastOrNull { it.isNotBlank() }?.substringAfter(": ")?.trim() ?: "?"
-                        val d = sh("wm density").out.lines().lastOrNull { it.isNotBlank() }?.substringAfter(": ")?.trim() ?: "?"
-                        vars["s0"] = s; vars["d0"] = d; "$s • $d dpi"
-                    },
-                    TaskStep("Reset size & density") { sh("wm size reset; wm density reset"); "Done" },
-                    TaskStep("Verify") {
-                        val s = sh("wm size").out.lines().lastOrNull { it.isNotBlank() }?.substringAfter(": ")?.trim() ?: "?"
-                        val d = sh("wm density").out.lines().lastOrNull { it.isNotBlank() }?.substringAfter(": ")?.trim() ?: "?"
-                        metric(Metric("Resolution", vars["s0"] as String, s))
-                        metric(Metric("Density", vars["d0"] as String, d))
-                        "$s • $d dpi"
-                    },
-                )
-            },
-            summary = { ms -> "Display restored in ${fmtMs(ms)}" },
-            short = "Reset display",
         ),
         TaskDef(
             "batt_stats", "Reset battery stats", "Clears Android's battery usage history so you can measure a game's drain from zero. It does not make the battery healthier or faster.", "Storage",

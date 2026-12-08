@@ -486,8 +486,6 @@ private fun Actions(
             SmallButton("HIDE", primary = false, onClick = onBack)
             return@Row
         }
-        // Reset-type actions live on the same page, as secondary buttons.
-        group.secondary.forEach { s -> SmallButton(s.short.uppercase(), primary = false, enabled = canRun(s)) { start(s) } }
         if (run != null) SmallButton("DONE", primary = false) { TaskRunner.clear() }
         val again = run != null && run.taskId == pick.id
         GlowButton(

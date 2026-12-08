@@ -12,7 +12,7 @@ Ukuran APK release ±3,6 MB (tanpa libadb) · minSdk 24 (Android 7) · targetSdk
 | ![](docs/screenshots/gs_games.jpg) | ![](docs/screenshots/gs_performance.jpg) |
 | **Battery** | **Tuning (per game)** |
 | ![](docs/screenshots/gs_battery.jpg) | ![](docs/screenshots/gs_tune.jpg) |
-| **Light Texture (halaman sendiri, dibuka dari Select Game)** | **Tools: Game compile (Full / Balanced + Reset, status live)** |
+| **Light Texture (halaman sendiri, dibuka dari Select Game)** | **Tools: Game compile (Full / Balanced, status live)** |
 | ![](docs/screenshots/gs_texture.jpg) | ![](docs/screenshots/tool_compile.jpg) |
 | **Tools: Cleaner (hasil Clean RAM)** | |
 | ![](docs/screenshots/tool_clean_done.jpg) | |
@@ -36,11 +36,14 @@ Ukuran APK release ±3,6 MB (tanpa libadb) · minSdk 24 (Android 7) · targetSdk
      graphics driver (Default / Game Driver / ANGLE), Game Mode (Standard / Boost / Saver), fixed performance, animasi sistem,
      plus semua toggle Network / Focus / Root Boost / Monitor dan Tools.
    - **Tools** (di Tuning): tool yang mirip digabung jadi **satu kartu dan satu halaman**:
-     - **Game compile**: Full (AOT `speed`) / Balanced (`speed-profile`), tombol **Reset** di halaman yang sama.
+     - **Game compile**: Full (AOT `speed`) / Balanced (`speed-profile`).
        Status: *compiler filter* game sekarang + artinya, dan alasan compile terakhir.
      - **Cleaner**: Game cache / All caches / RAM / Stop game. Status: storage kosong, RAM tersedia, ukuran cache game, proses game.
-     - **System maintenance**: Storage TRIM / Reset display / Battery stats. Status: resolusi & density (default atau diubah),
+     - **System maintenance**: Storage TRIM / Battery stats. Status: resolusi & density (default atau diubah),
        maintenance terakhir, buffer riwayat baterai, level & suhu baterai.
+
+     Tidak ada tombol reset terpisah di Tools: semua reset lewat **Reset to default** di Tuning, yang juga mengembalikan
+     resolusi/density yang diubah dan membatalkan compile AOT manual (hanya kalau compile terakhir dibuat lewat tool).
 
      **Status terkini** dibaca ulang setiap halaman/kartu dibuka, saat game atau core berubah, setelah tugas selesai, dan lewat tombol ↻.
      Data yang butuh shell tampil **Unknown** kalau core (Shizuku / Root / LibADB) tidak aktif; storage, RAM dan baterai tetap terbaca.

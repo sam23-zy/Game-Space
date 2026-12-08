@@ -31,8 +31,7 @@ class ToolGroup(
     val status: suspend (ctx: Context, pkg: String?, core: Boolean, root: Boolean) -> List<StatusItem>,
 ) {
     val actions: List<TaskDef> get() = actionIds.mapNotNull { Tasks[it] }
-    val primary get() = actions.filter { !it.secondary }
-    val secondary get() = actions.filter { it.secondary }
+    val primary get() = actions
     val perGame get() = actions.any { it.needsGame }
     operator fun contains(taskId: String?) = taskId != null && taskId in actionIds
 }
@@ -134,8 +133,8 @@ object ToolGroups {
         fun field(t: String, k: String) = t.lines().firstOrNull { it.startsWith(k) }?.substringAfter(":")?.trim()
         val ps = field(size, "Physical"); val os = field(size, "Override")
         val pd = field(dens, "Physical"); val od = field(dens, "Override")
-        out += StatusItem("Resolution", os ?: ps ?: UNKNOWN, if (os != null) "Changed (default $ps)" else "Default", if (os != null) false else true)
-        out += StatusItem("Density", (od ?: pd ?: UNKNOWN) + if (pd != null) " dpi" else "", if (od != null) "Changed (default $pd)" else "Default", if (od != null) false else true)
+        out += StatusItem("Resolution", os ?: ps ?: UNKNOWN, if (os != null) "Changed • Reset to default restores $ps" else "Default", if (os != null) false else true)
+        out += StatusItem("Density", (od ?: pd ?: UNKNOWN) + if (pd != null) " dpi" else "", if (od != null) "Changed • Reset to default restores $pd" else "Default", if (od != null) false else true)
         val maint = sh("dumpsys mount 2>/dev/null | grep -i 'Last maintenance'", 10_000)?.lines()?.firstOrNull { it.isNotBlank() }
             ?.substringAfter(":")?.trim()
         out += StatusItem("Last maintenance", maint?.takeIf { it.isNotEmpty() } ?: UNKNOWN, "Idle maintenance / TRIM")
@@ -147,8 +146,8 @@ object ToolGroups {
     val all: List<ToolGroup> = listOf(
         ToolGroup(
             "compile", "Game compile",
-            "Compile the game ahead of time with dex2oat. Full = fastest, Balanced = only the code the game uses. Reset returns to Android's default.",
-            "Compile", listOf("aot", "aot_profile", "aot_reset"), ::compileStatus,
+            "Compile the game ahead of time with dex2oat. Full = fastest, Balanced = only the code the game uses. Tuning › Reset to default returns it to Android's default.",
+            "Compile", listOf("aot", "aot_profile"), ::compileStatus,
         ),
         ToolGroup(
             "clean", "Cleaner",
@@ -157,8 +156,8 @@ object ToolGroups {
         ),
         ToolGroup(
             "system", "System maintenance",
-            "Maintenance, not a boost: keep storage fast (TRIM), fix a wrong screen resolution/density, or restart battery usage measurement.",
-            "Storage", listOf("fstrim", "display", "batt_stats"), ::systemStatus,
+            "Maintenance, not a boost: keep storage fast (TRIM) or restart battery usage measurement. A changed resolution/density is restored by Tuning › Reset to default.",
+            "Storage", listOf("fstrim", "batt_stats"), ::systemStatus,
         ),
     )
 

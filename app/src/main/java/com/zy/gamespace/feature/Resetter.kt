@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
+ * The only reset in Game Space. "Reset to default" (Tuning) also restores a changed resolution/density and
+ * undoes a manual AOT compile.
  * "Reset to default" (Tuning) and "Reset to original" (Light Texture): puts both the saved per-game
  * settings and the system back to how they were before Game Space touched them.
  */
@@ -61,8 +63,10 @@ object Resetter {
                     if (sdk >= 33) sh.exec("cmd game reset $pkg")
                     if (sdk >= 31) sh.exec("cmd game mode standard $pkg")
                     sh.exec("service call SurfaceFlinger 1022 f 1.0")
+                    resetDisplay(sh)
                 }
                 clearAngle(sh, pkg, keepRouting = false)
+                resetCompile(sh, pkg)
             }
             Scope.TEXTURE -> clearAngle(sh, pkg, keepRouting = Prefs.settingsFor(pkg)["gpu_driver"] == "angle")
             Scope.LITE -> if (sdk >= 33 && !runningHere) sh.exec("cmd game reset $pkg")
@@ -72,6 +76,19 @@ object Resetter {
             Scope.TEXTURE -> "Light Texture reset to original"
             Scope.LITE -> "Lite Mode reset to original"
         }
+    }
+
+    /** Screen resolution / density back to the phone's own values, only when something overrode them. */
+    private suspend fun resetDisplay(sh: Shell) {
+        if (sh.exec("wm size").out.contains("Override", true)) sh.exec("wm size reset")
+        if (sh.exec("wm density").out.contains("Override", true)) sh.exec("wm density reset")
+    }
+
+    /** Undo a manual AOT compile (Tools › Game compile): only when the last compile was done from the command line. */
+    private suspend fun resetCompile(sh: Shell, pkg: String) {
+        val out = sh.exec("pm art dump $pkg 2>/dev/null || dumpsys package $pkg", 45_000).out
+        val block = out.indexOf("[$pkg]").let { i -> if (i < 0) out else out.substring(i).let { b -> b.substring(0, b.indexOf("\n[", 1).takeIf { it > 0 } ?: b.length) } }
+        if (Regex("reason=cmdline").containsMatchIn(block)) sh.exec("cmd package compile --reset $pkg", 300_000)
     }
 
     /** Removes the Light Texture ANGLE overrides, and the ANGLE routing when it points at this game. */
