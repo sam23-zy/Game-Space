@@ -102,7 +102,7 @@ class HudOverlay(private val ctx: Context, private val compact: Boolean) {
         }
         item("FPS", s.fps?.toString() ?: "--", fpsColor)
         item("CPU", s.cpu?.let { "$it%" } ?: s.cpuMhz?.let { "${it}M" } ?: "--")
-        if (!compact) item("GPU", s.gpu?.let { "$it%" } ?: "--")
+        if (!compact) item("GPU", s.gpu?.let { "$it%" } ?: s.gpuMhz?.let { "${it}M" } ?: "--")
         val t = s.cpuTemp ?: s.batTemp
         item("TMP", "%.0f°".format(t), if (t >= 45) 0xFFFF4D66.toInt() else Color.WHITE)
         if (!compact) {

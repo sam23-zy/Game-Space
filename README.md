@@ -28,6 +28,9 @@ Ukuran APK release ±3,6 MB (tanpa libadb) · minSdk 24 (Android 7) · targetSdk
    Kalau tidak ada core yang aktif, muncul dialog untuk meminta izin core lagi.
    - **Select Game**: cover game, strip info (suhu, CPU GHz, ping, skor performance, baterai), tombol **Light Texture** dan **PLAY**.
    - **Performance**: tab CPU / GPU / RAM / FPS dengan grafik 60 detik, **Clear RAM**, daftar *heavy background apps* + tombol Stop.
+     GPU dibaca dari node Adreno / Mali / Exynos / MediaTek / devfreq (langsung, atau lewat core). Kalau HP menyembunyikan
+     beban GPU, tampil clock GPU (MHz) atau **Hidden** dengan penjelasan (biasanya bisa dibaca dengan Root).
+     FPS memakai penghitung SurfaceFlinger, dengan cadangan timestamp frame (`--latency`) untuk ROM yang tidak mendukungnya.
    - **Battery**: %, sisa waktu, suhu / voltase / arus / health, gauge suhu sesi (start/avg/max), Battery Saver, info charging (watt).
    - **Tuning** (per game): refresh rate, color saturation (0.8–2.0x), color mode, resolusi game (50–100%), FPS limit, 4x MSAA,
      graphics driver (Default / Game Driver / ANGLE), Game Mode (Standard / Boost / Saver), fixed performance, animasi sistem,

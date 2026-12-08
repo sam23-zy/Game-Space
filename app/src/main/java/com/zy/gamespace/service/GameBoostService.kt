@@ -111,7 +111,7 @@ class GameBoostService : Service() {
         if (!h.show()) return@withContext
         hud = h
         hudJob = scope.launch {
-            val mon = StatsMonitor(this@GameBoostService)
+            val mon = StatsMonitor(this@GameBoostService) { currentPkg }
             while (isActive) {
                 val s = mon.sample()
                 withContext(Dispatchers.Main) { hud?.update(s) }

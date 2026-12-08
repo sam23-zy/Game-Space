@@ -207,7 +207,7 @@ object Tasks {
             short = "RAM",
         ),
         TaskDef(
-            "fstrim", "Storage TRIM", "Runs fstrim on internal storage so writes stay fast. Android finishes it in the background.", "Storage",
+            "fstrim", "Storage TRIM", "Tells the storage chip which blocks are free so loading and saving stay fast. Android does it by itself about once a day while charging; run it after deleting or updating big games.", "Storage",
             steps = {
                 listOf(
                     TaskStep("Request TRIM") {
@@ -240,7 +240,7 @@ object Tasks {
             short = "Stop game",
         ),
         TaskDef(
-            "display", "Reset display", "Restores the screen resolution and density to the phone's defaults.", "Game",
+            "display", "Reset display", "Puts the screen resolution and density back to the phone's original values. Use it if the screen looks too big, too small or blurry after a resolution change or another tool.", "Game",
             steps = {
                 listOf(
                     TaskStep("Read display") {
@@ -262,7 +262,7 @@ object Tasks {
             short = "Reset display",
         ),
         TaskDef(
-            "batt_stats", "Reset battery stats", "Clears Android's battery usage history.", "Storage",
+            "batt_stats", "Reset battery stats", "Clears Android's battery usage history so you can measure a game's drain from zero. It does not make the battery healthier or faster.", "Storage",
             steps = { listOf(TaskStep("Reset battery history") { sh("dumpsys batterystats --reset"); "Done" }) },
             summary = { ms -> "Battery stats reset in ${fmtMs(ms)}" },
             short = "Battery stats",

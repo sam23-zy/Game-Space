@@ -79,7 +79,7 @@ fun PerformancePage(s: Stats, h: History, games: Set<String>, coreOk: Boolean) {
             GlassCard(Modifier.weight(0.6f).fillMaxHeight(), corner = 24.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricBox("CPU", s.cpu?.let { "$it%" } ?: s.cpuMhz?.let { "${it}MHz" } ?: "—", Modifier.weight(1f), GS.RedSoft, metric == "CPU", GS.RedSoft) { metric = "CPU" }
-                    MetricBox("GPU", s.gpu?.let { "$it%" } ?: "N/A", Modifier.weight(1f), GS.Violet, metric == "GPU", GS.Violet) { metric = "GPU" }
+                    MetricBox("GPU", s.gpu?.let { "$it%" } ?: s.gpuMhz?.let { "${it}MHz" } ?: if (s.gpuHidden) "Hidden" else "—", Modifier.weight(1f), GS.Violet, metric == "GPU", GS.Violet) { metric = "GPU" }
                     MetricBox("RAM", "${s.ramPct}%", Modifier.weight(1f), GS.Cyan, metric == "RAM", GS.Cyan) { metric = "RAM" }
                     MetricBox("FPS", s.fps?.toString() ?: "${com.zy.gamespace.feature.FeatureEngine.maxRefresh(ctx).toInt()} Hz", Modifier.weight(1f), GS.Green, metric == "FPS", GS.Green) { metric = "FPS" }
                 }
@@ -96,8 +96,14 @@ fun PerformancePage(s: Stats, h: History, games: Set<String>, coreOk: Boolean) {
                     val chartColor = when (metric) { "GPU" -> GS.Violet; "RAM" -> GS.Cyan; "FPS" -> GS.Green; else -> GS.RedSoft }
                     LineChart(list.toList(), max, Modifier.fillMaxSize().padding(bottom = 16.dp), chartColor)
                     if (list.isEmpty()) Text(
-                        if (coreOk) "Collecting…" else "Grant a core permission to read $metric",
-                        color = GS.Faint, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center),
+                        when {
+                            metric == "GPU" && s.gpuHidden -> "This phone does not let apps read GPU load" +
+                                (s.gpuMhz?.let { " • GPU clock $it MHz" } ?: "") + "\nWith Root it can usually be read."
+                            coreOk || (metric == "GPU" && s.gpu != null) -> "Collecting…"
+                            else -> "Grant a core permission to read $metric"
+                        },
+                        color = GS.Faint, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
                     )
                     Text("60 SEC", color = GS.Faint, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.align(Alignment.BottomStart))
                     Text("NOW", color = GS.Faint, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.align(Alignment.BottomEnd))

@@ -157,7 +157,7 @@ object ToolGroups {
         ),
         ToolGroup(
             "system", "System maintenance",
-            "Keep the phone healthy: TRIM the storage, restore the original resolution/density, or clear the battery usage history.",
+            "Maintenance, not a boost: keep storage fast (TRIM), fix a wrong screen resolution/density, or restart battery usage measurement.",
             "Storage", listOf("fstrim", "display", "batt_stats"), ::systemStatus,
         ),
     )

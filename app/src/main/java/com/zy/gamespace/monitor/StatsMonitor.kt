@@ -33,6 +33,8 @@ data class Stats(
     val plugged: String? = null,
     val remainingMin: Int? = null,
     val chargeWatts: Float? = null,
+    /** True when the phone does not let us read GPU load (checked for a few seconds with a core). */
+    val gpuHidden: Boolean = false,
 ) {
     /** Rough performance index: current CPU clock vs max, reduced when hot. */
     val perfIndex: Int?
@@ -46,7 +48,13 @@ data class Stats(
 }
 
 /** Collects live device stats. One shell round-trip per sample keeps the overhead tiny. */
-class StatsMonitor(private val ctx: Context) {
+class StatsMonitor(private val ctx: Context, private val focus: () -> String? = { null }) {
+    private var gpuMisses = 0
+    private var sfBroken = false
+    private var sfSame = 0
+    private var layer: String? = null
+    private var layerPkg: String? = null
+    private var layerAge = 0
     private var lastFrames = -1L
     private var lastFramesT = 0L
     private var lastIdle = 0L
@@ -98,14 +106,23 @@ class StatsMonitor(private val ctx: Context) {
             val r = ShellManager.exec(PROBE, 4_000)
             if (r.code >= 0) {
                 val parts = (r.out + "\n").split("#--#")
-                // 0: SurfaceFlinger frame counter
-                Regex("Parcel\\(([0-9a-fA-F]+)").find(parts.getOrNull(0) ?: "")?.groupValues?.get(1)?.toLongOrNull(16)?.let { frames ->
+                // 0: SurfaceFlinger page-flip counter (code 1013). Some ROMs answer with an error or a frozen value:
+                // then the frame timestamps of the focused layer are used instead.
+                val sf = parts.getOrNull(0).orEmpty()
+                val frames = if (sfBroken || sf.contains("Error", true)) null
+                else Regex("Parcel\\(\\s*([0-9a-fA-F]{8})[\\s')]").find(sf)?.groupValues?.get(1)?.toLongOrNull(16)?.takeIf { it > 0 }
+                if (frames != null) {
                     val now = System.nanoTime()
                     if (lastFrames >= 0 && frames >= lastFrames) {
                         val dt = (now - lastFramesT) / 1e9
                         if (dt > 0.2) fps = ((frames - lastFrames) / dt).toInt().coerceIn(0, 240)
                     }
+                    sfSame = if (frames == lastFrames) sfSame + 1 else 0
+                    if (sfSame >= 5) sfBroken = latencyFps() != null
                     lastFrames = frames; lastFramesT = now
+                } else {
+                    if (!sfBroken && tick > 1) sfBroken = true
+                    fps = latencyFps()
                 }
                 // 1: /proc/stat
                 parts.getOrNull(1)?.trim()?.split(Regex("\\s+"))?.drop(1)?.mapNotNull { it.toLongOrNull() }?.let { v ->
@@ -116,10 +133,10 @@ class StatsMonitor(private val ctx: Context) {
                         lastIdle = idle; lastTotal = total
                     }
                 }
-                // 2: GPU busy
-                Regex("(\\d+)").find(parts.getOrNull(2) ?: "")?.groupValues?.get(1)?.toIntOrNull()?.let { gpu = it.coerceIn(0, 100) }
+                // 2: GPU busy (Adreno / Mali / Exynos / MediaTek / devfreq), tagged lines
+                gpu = parseGpu(parts.getOrNull(2).orEmpty())
                 // 3: GPU clock
-                Regex("(\\d+)").find(parts.getOrNull(3) ?: "")?.groupValues?.get(1)?.toLongOrNull()?.let {
+                parts.getOrNull(3)?.lines()?.firstNotNullOfOrNull { Regex("^\\s*(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { v -> v > 0 } }?.let {
                     gpuMhz = (if (it > 10_000_000) it / 1_000_000 else if (it > 10_000) it / 1000 else it).toInt()
                 }
                 // 4: CPU freqs
@@ -131,6 +148,8 @@ class StatsMonitor(private val ctx: Context) {
             }
         }
 
+        if (gpu == null) gpu = readGpuDirect()
+        if (gpu == null && st.anyGranted) gpuMisses++ else if (gpu != null) gpuMisses = 0
         if (tick % 3 == 1) lastPing = ping()
 
         // Time remaining: discharge estimate from the charge counter, or Android's charge-time estimate.
@@ -165,7 +184,48 @@ class StatsMonitor(private val ctx: Context) {
             plugged = plugged,
             remainingMin = remaining,
             chargeWatts = watts,
+            gpuHidden = gpu == null && gpuMisses >= 3,
         ).also { last = it }
+    }
+
+    /** First usable GPU load from the tagged probe output: P = percent file, B = kgsl "busy total", L = devfreq "45@…Hz". */
+    private fun parseGpu(out: String): Int? {
+        val lines = out.lines().map { it.trim() }
+        fun firstInt(t: String) = Regex("(\\d+)").find(t)?.groupValues?.get(1)?.toIntOrNull()
+        lines.filter { it.startsWith("P ") }.firstNotNullOfOrNull { firstInt(it.substring(2))?.takeIf { v -> v in 0..100 } }?.let { return it }
+        lines.firstOrNull { it.startsWith("B ") }?.substring(2)?.trim()?.split(Regex("\\s+"))?.mapNotNull { it.toLongOrNull() }?.let { v ->
+            if (v.size >= 2 && v[1] > 0) return (v[0] * 100 / v[1]).toInt().coerceIn(0, 100)
+        }
+        return lines.filter { it.startsWith("L ") }.firstNotNullOfOrNull { firstInt(it.substring(2))?.takeIf { v -> v in 0..100 } }
+    }
+
+    /** Some phones let any app read the GPU load: no core needed then. */
+    private fun readGpuDirect(): Int? = try {
+        GPU_FILES.firstNotNullOfOrNull { p ->
+            File(p).takeIf { it.canRead() }?.readText()?.let { Regex("(\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { v -> v in 0..100 } }
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** FPS of the focused app from SurfaceFlinger frame timestamps (`--latency`), for ROMs where code 1013 does not work. */
+    private suspend fun latencyFps(): Int? {
+        val pkg = focus() ?: ctx.packageName
+        if (layer == null || layerPkg != pkg || layerAge++ > 10) {
+            layerAge = 0; layerPkg = pkg
+            val list = ShellManager.exec("dumpsys SurfaceFlinger --list", 4_000).out.lines().map { it.trim() }.filter { it.contains(pkg) }
+            layer = list.firstOrNull { it.startsWith("SurfaceView") && !it.contains("Background") }
+                ?: list.firstOrNull { it.contains("BLAST") && !it.startsWith("Bounds") }
+                ?: list.firstOrNull { !it.startsWith("Bounds") }
+        }
+        val l = layer ?: return null
+        val now = System.nanoTime()
+        val r = ShellManager.exec("dumpsys SurfaceFlinger --latency '${l.replace("'", "'\\''")}'", 4_000)
+        val ts = r.out.lines().drop(1).mapNotNull { line ->
+            line.trim().split(Regex("\\s+")).getOrNull(1)?.toLongOrNull()?.takeIf { it in 1 until Long.MAX_VALUE }
+        }
+        if (ts.isEmpty()) { layer = null; return null }
+        return ts.count { it > now - 1_000_000_000L && it <= now + 50_000_000L }.coerceIn(0, 240)
     }
 
     private val cpuMax: Int? by lazy {
@@ -194,11 +254,28 @@ class StatsMonitor(private val ctx: Context) {
 
     companion object {
         private const val SEP = "echo '#--#'"
+        private val GPU_FILES = listOf(
+            "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", "/sys/kernel/gpu/gpu_busy", "/sys/class/misc/mali0/device/utilization",
+            "/sys/devices/platform/mali.0/utilization", "/sys/kernel/ged/hal/gpu_utilization", "/sys/module/ged/parameters/gpu_loading",
+            "/proc/mtk_mali/utilization", "/sys/class/kgsl/kgsl-3d0/devfreq/gpu_load",
+        )
+        private const val GPU_DEVFREQ = "*gpu*|*mali*|*kgsl*|*g3d*|*sgpu*|*.gpu"
+        private val GPU_LOAD = (
+            "for f in ${GPU_FILES.joinToString(" ")} /sys/devices/platform/*.mali/utilization /sys/devices/platform/*/*.mali/utilization; do " +
+                "[ -r \"§f\" ] && echo \"P §(head -n 1 \"§f\" 2>/dev/null)\"; done; " +
+                "[ -r /sys/class/kgsl/kgsl-3d0/gpubusy ] && echo \"B §(cat /sys/class/kgsl/kgsl-3d0/gpubusy 2>/dev/null)\"; " +
+                "for d in /sys/class/devfreq/*; do case \"§d\" in $GPU_DEVFREQ) [ -r \"§d/load\" ] && echo \"L §(cat \"§d/load\" 2>/dev/null)\";; esac; done"
+            ).replace('§', '$')
+        private val GPU_CLOCK = (
+            "for f in /sys/class/kgsl/kgsl-3d0/gpuclk /sys/kernel/gpu/gpu_clock /sys/class/misc/mali0/device/clock /sys/kernel/ged/hal/current_freqency; do " +
+                "[ -r \"§f\" ] && head -n 1 \"§f\" 2>/dev/null; done; " +
+                "for d in /sys/class/devfreq/*; do case \"§d\" in $GPU_DEVFREQ) cat \"§d/cur_freq\" 2>/dev/null;; esac; done"
+            ).replace('§', '$')
         private val PROBE = listOf(
             "service call SurfaceFlinger 1013 2>/dev/null | head -n 1",
             "head -n 1 /proc/stat 2>/dev/null",
-            "cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage 2>/dev/null || cat /sys/kernel/gpu/gpu_busy 2>/dev/null || cat /sys/class/misc/mali0/device/utilization 2>/dev/null",
-            "cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null || cat /sys/kernel/gpu/gpu_clock 2>/dev/null || cat /sys/class/misc/mali0/device/clock 2>/dev/null",
+            GPU_LOAD,
+            GPU_CLOCK,
             "cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq 2>/dev/null",
             "for z in /sys/class/thermal/thermal_zone*; do case \"\$(cat \$z/type 2>/dev/null)\" in *cpu*|*CPU*|*tsens_tz_sensor*|*soc_max*|*mtktscpu*|*cpu-*) cat \$z/temp 2>/dev/null;; esac; done",
         ).joinToString("; $SEP; ")

@@ -274,7 +274,7 @@ private fun ActionCard(group: ToolGroup, def: TaskDef, run: TaskRun?, busy: Bool
                             if (d.needsGame) { Spacer(Modifier.width(6.dp)); Pill("PER GAME", GS.Dim) }
                         }
                         Spacer(Modifier.height(2.dp))
-                        Text(d.desc, color = GS.Dim, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(d.desc, color = GS.Dim, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         d.warning?.let { Text("ⓘ $it", color = GS.Amber, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
