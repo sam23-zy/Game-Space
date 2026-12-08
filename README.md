@@ -12,8 +12,10 @@ Ukuran APK release ±3,6 MB (tanpa libadb) · minSdk 24 (Android 7) · targetSdk
 | ![](docs/screenshots/gs_games.jpg) | ![](docs/screenshots/gs_performance.jpg) |
 | **Battery** | **Tuning (per game)** |
 | ![](docs/screenshots/gs_battery.jpg) | ![](docs/screenshots/gs_tune.jpg) |
-| **Light Texture (halaman sendiri, dibuka dari Select Game)** | |
-| ![](docs/screenshots/gs_texture.jpg) | |
+| **Light Texture (halaman sendiri, dibuka dari Select Game)** | **Tools: halaman tugas (AOT compile)** |
+| ![](docs/screenshots/gs_texture.jpg) | ![](docs/screenshots/task_aot.jpg) |
+| **Hasil tugas (Clean RAM)** | |
+| ![](docs/screenshots/task_ram_done.jpg) | |
 
 ## Alur
 
@@ -30,6 +32,10 @@ Ukuran APK release ±3,6 MB (tanpa libadb) · minSdk 24 (Android 7) · targetSdk
    - **Tuning** (per game): refresh rate, color saturation (0.8–2.0x), color mode, resolusi game (50–100%), FPS limit, 4x MSAA,
      graphics driver (Default / Game Driver / ANGLE), Game Mode (Standard / Boost / Saver), fixed performance, animasi sistem,
      plus semua toggle Network / Focus / Root Boost / Monitor dan Tools.
+   - **Tools** (di Tuning): setiap tool membuka **satu halaman tugas** dengan langkah-langkah live, status (READY / RUNNING /
+     DONE / FAILED), cincin progres + timer, log perintah, dan hasil sebelum → sesudah. Tugas tetap berjalan walau halaman ditutup.
+     Tool: Optimize game (AOT `speed`), Balanced compile (`speed-profile`), Reset compile, Clear game cache, Trim all caches,
+     Clean RAM, Storage TRIM, Force stop game, Reset display, Reset battery stats.
    - **Light Texture**: halaman penuh tersendiri yang hanya dibuka dari tombol *Light Texture* di Select Game
      (tidak ada di menu). Preset Smooth / Retro / Full Blocky / Custom, slider detail (Original → Extreme),
      Sharp Pixels, Hard Distance Steps, preview langsung, aktif per game.

@@ -58,6 +58,9 @@ import com.zy.gamespace.feature.Features
 import com.zy.gamespace.shell.CoreStatus
 import com.zy.gamespace.shell.ShellManager
 import kotlinx.coroutines.launch
+import com.zy.gamespace.feature.RunState
+import com.zy.gamespace.feature.TaskRunner
+import com.zy.gamespace.feature.Tasks
 
 @Composable
 fun GamePicker(games: List<String>, selected: String?, onSelect: (String) -> Unit) {
@@ -92,7 +95,7 @@ fun GamePicker(games: List<String>, selected: String?, onSelect: (String) -> Uni
 }
 
 @Composable
-fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit, core: CoreStatus, stamina: Int, max: Int) {
+fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit, core: CoreStatus, stamina: Int, max: Int, onTool: (String) -> Unit) {
     val ctx = LocalContext.current
     val all by Prefs.gameSettings.collectAsState()
     val sel = remember(all, selected) { Prefs.settingsFor(selected) }
@@ -216,7 +219,7 @@ fun TunePage(games: List<String>, selected: String?, onSelect: (String) -> Unit,
                 Section(Cat.FOCUS, sel, core, ::set)
                 Section(Cat.ROOT, sel, core, ::set)
                 Section(Cat.MONITOR, sel, core, ::set)
-                ToolsSection(selected, core)
+                ToolsSection(onTool)
                 Spacer(Modifier.height(8.dp))
                 Text("All settings are restored when you exit the game.", color = GS.Faint, fontSize = 11.sp)
             }
@@ -299,63 +302,47 @@ fun FeatureSwitch(f: Feature, sel: Map<String, String>, core: CoreStatus, set: (
     }
 }
 
-// ---------------- one-shot tools ----------------
-
-private data class Tool(val title: String, val desc: String, val needsGame: Boolean = false, val run: suspend (pkg: String?, root: Boolean) -> String)
-
-private val tools = listOf(
-    Tool("Optimize game", "AOT compile (dex2oat 'speed') for faster loading & less stutter", needsGame = true) { pkg, _ ->
-        val r = ShellManager.exec("cmd package compile -m speed -f $pkg", 600_000)
-        if (r.ok) "Optimized ✔" else r.out.take(100)
-    },
-    Tool("Reset game compile", "Back to the default compilation", needsGame = true) { pkg, _ ->
-        ShellManager.exec("cmd package compile --reset $pkg", 300_000).let { if (it.ok) "Reset ✔" else it.out.take(100) }
-    },
-    Tool("Clear game cache", "Deletes only the game's cache, never your data", needsGame = true) { pkg, root ->
-        if (root) ShellManager.exec("rm -rf /data/data/$pkg/cache/* /data/data/$pkg/code_cache/* /sdcard/Android/data/$pkg/cache/*")
-        else ShellManager.exec("pm clear --cache-only $pkg || rm -rf /sdcard/Android/data/$pkg/cache/*")
-        "Cache cleared"
-    },
-    Tool("Trim all caches", "Frees cached files of all apps") { _, _ -> ShellManager.exec("pm trim-caches 999G", 120_000); "Caches trimmed" },
-    Tool("Storage TRIM", "Runs fstrim on internal storage") { _, _ ->
-        ShellManager.exec("sm fstrim", 300_000).let { if (it.ok) "TRIM started" else it.out.take(100) }
-    },
-    Tool("Force stop game", "Kill the selected game completely", needsGame = true) { pkg, _ -> ShellManager.exec("am force-stop $pkg"); "Stopped" },
-    Tool("Reset display", "Restore resolution & density") { _, _ -> ShellManager.exec("wm size reset; wm density reset"); "Display restored" },
-    Tool("Reset battery stats", "Clear battery usage history") { _, _ -> ShellManager.exec("dumpsys batterystats --reset"); "Battery stats reset" },
-)
+// ---------------- one-shot tools (each opens its own Task page) ----------------
 
 @Composable
-private fun ToolsSection(selected: String?, core: CoreStatus) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf<String?>(null) }
+private fun ToolsSection(onTool: (String) -> Unit) {
+    val cur by TaskRunner.state.collectAsState()
+    val history by TaskRunner.history.collectAsState()
     Spacer(Modifier.height(14.dp))
     Text("TOOLS", color = GS.Blue, fontSize = 11.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Bold)
-    tools.forEach { t ->
-        val enabled = core.anyGranted && (!t.needsGame || selected != null) && busy == null
+    Text("Each tool opens a page with live steps, status and the result.", color = GS.Faint, fontSize = 11.sp)
+    Spacer(Modifier.height(4.dp))
+    Tasks.all.forEach { t ->
+        val running = cur?.taskId == t.id && cur?.state == RunState.RUNNING
+        val last = history[t.id]
+        val accent = taskColor(t)
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled) {
-                busy = t.title
-                scope.launch {
-                    val msg = try {
-                        t.run(selected, core.hasRoot)
-                    } catch (e: Throwable) {
-                        e.message ?: "Error"
-                    }
-                    busy = null
-                    ctx.toast("${t.title}: $msg")
-                }
-            }.padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .035f))
+                .border(1.dp, if (running) accent.copy(alpha = .6f) else GS.Line, RoundedCornerShape(14.dp))
+                .clickable { onTool(t.id) }.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconBadge(taskIcon(t.id), 34.dp, accent)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(t.title, color = if (enabled || busy == t.title) GS.Text else GS.Faint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(t.desc, color = GS.Dim, fontSize = 11.sp)
+                Text(t.title, color = GS.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        running -> "Running…"
+                        last != null -> last.summary ?: ""
+                        else -> t.desc
+                    },
+                    color = when {
+                        running -> accent
+                        last?.state == RunState.FAILED -> GS.Red
+                        last != null -> GS.Green
+                        else -> GS.Dim
+                    },
+                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
-            if (busy == t.title) CircularProgressIndicator(Modifier.size(16.dp), color = GS.Red, strokeWidth = 2.dp)
-            else Text("›", color = GS.Blue, fontSize = 20.sp)
+            if (running) CircularProgressIndicator(Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
+            else Text("›", color = accent, fontSize = 20.sp)
         }
     }
 }
-

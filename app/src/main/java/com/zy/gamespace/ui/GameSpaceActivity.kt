@@ -58,6 +58,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +102,7 @@ class GameSpaceActivity : ComponentActivity() {
                     GameSpaceRoot(
                         startPage = Page.entries.firstOrNull { it.name == intent?.getStringExtra(EXTRA_PAGE) } ?: Page.GAMES,
                         startTexture = intent?.getStringExtra(EXTRA_PAGE) == "TEXTURE",
+                        startTask = intent?.getStringExtra(EXTRA_PAGE)?.removePrefix("TASK:")?.takeIf { intent?.getStringExtra(EXTRA_PAGE)?.startsWith("TASK:") == true },
                         autoRun = autoRun.value, onAutoRunHandled = { autoRun.value = null },
                         onExit = { finish() },
                         onHome = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)) },
@@ -160,7 +164,7 @@ class History {
 }
 
 @Composable
-private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: String?, onAutoRunHandled: () -> Unit, onExit: () -> Unit, onHome: () -> Unit, onAddGames: () -> Unit) {
+private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, startTask: String?, autoRun: String?, onAutoRunHandled: () -> Unit, onExit: () -> Unit, onHome: () -> Unit, onAddGames: () -> Unit) {
     val ctx = LocalContext.current
     val games by Prefs.games.collectAsState()
     val core by ShellManager.status.collectAsState()
@@ -170,12 +174,13 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: Strin
     var selected by remember { mutableStateOf(last?.takeIf { it in games } ?: games.firstOrNull()) }
     var page by remember { mutableStateOf(startPage) }
     var textureOpen by remember { mutableStateOf(startTexture) }
+    var taskOpen by remember { mutableStateOf<String?>(startTask) }
     var staminaOpen by remember { mutableStateOf(false) }
     var coreAsk by remember { mutableStateOf(false) }
     var adbOpen by remember { mutableStateOf(false) }
     var exitAsk by remember { mutableStateOf(false) }
     // Back (and the power button) ask before leaving Game Space. The Light Texture page handles its own back.
-    androidx.activity.compose.BackHandler(enabled = !textureOpen) { exitAsk = true }
+    androidx.activity.compose.BackHandler(enabled = !textureOpen && taskOpen == null) { exitAsk = true }
     // Every time Game Space comes back, re-validate the core; if none answers, ask for it again.
     LaunchedEffect(core.anyGranted, core.checking) {
         if (core.anyGranted) coreAsk = false
@@ -240,7 +245,12 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: Strin
             Rail(page, onPage = { page = it }, onPower = { exitAsk = true }, active = session is SessionState.Active)
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
                 val compact = maxHeight < 360.dp
-                AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { p ->
+                AnimatedContent(page, transitionSpec = {
+                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    (androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dir * it / 9 } +
+                        fadeIn(androidx.compose.animation.core.tween(280))) togetherWith
+                        (androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220)) { -dir * it / 14 } + fadeOut(androidx.compose.animation.core.tween(160)))
+                }, label = "page") { p ->
                     when (p) {
                         Page.GAMES -> GamesPage(
                             games, selected, stats, session, stamina.value, stamina.max, stamina.canRun, core.anyGranted, compact,
@@ -249,7 +259,7 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: Strin
                         )
                         Page.PERFORMANCE -> PerformancePage(stats, history, games.toSet(), core.anyGranted)
                         Page.BATTERY -> BatteryPage(stats, history, selected, session)
-                        Page.TUNE -> TunePage(games, selected, { selected = it }, core, stamina.value, stamina.max)
+                        Page.TUNE -> TunePage(games, selected, { selected = it }, core, stamina.value, stamina.max, onTool = { taskOpen = it })
                     }
                 }
             }
@@ -266,6 +276,23 @@ private fun GameSpaceRoot(startPage: Page, startTexture: Boolean, autoRun: Strin
                 SpaceBackground()
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 18.dp, vertical = 12.dp)) {
                     TexturePage(games, selected, { selected = it }, onBack = { textureOpen = false })
+                }
+            }
+        }
+
+        // Tool / task page (AOT compile, cleaning…), opened from Tuning › Tools.
+        val taskDef = taskOpen?.let { com.zy.gamespace.feature.Tasks[it] }
+        AnimatedVisibility(
+            taskDef != null,
+            enter = fadeIn() + androidx.compose.animation.slideInVertically { it / 6 },
+            exit = fadeOut() + androidx.compose.animation.slideOutVertically { it / 6 },
+        ) {
+            val d = remember(taskOpen) { taskDef } ?: return@AnimatedVisibility
+            androidx.activity.compose.BackHandler { taskOpen = null }
+            Box(Modifier.fillMaxSize().background(GS.Bg).clickable(enabled = true, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {}) {
+                SpaceBackground()
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 18.dp, vertical = 12.dp)) {
+                    TaskPage(d, games, selected, { selected = it }, core, onBack = { taskOpen = null })
                 }
             }
         }
@@ -338,7 +365,8 @@ private fun CoreAskDialog(core: com.zy.gamespace.shell.CoreStatus, onAdb: () -> 
 private fun Rail(page: Page, onPage: (Page) -> Unit, onPower: () -> Unit, active: Boolean) {
     Column(
         Modifier.fillMaxHeight().width(74.dp)
-            .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .45f), Color.Black.copy(alpha = .15f))))
+            .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .5f), Color.Black.copy(alpha = .18f))))
+            .drawBehind { drawLine(GS.Line, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1f) }
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -355,16 +383,20 @@ private fun Rail(page: Page, onPage: (Page) -> Unit, onPower: () -> Unit, active
         ) {
             Page.entries.forEach { p ->
                 val sel = p == page
+                val bar by androidx.compose.animation.core.animateDpAsState(if (sel) 20.dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = .6f, stiffness = 400f), label = "bar")
+                val bg by androidx.compose.animation.animateColorAsState(if (sel) p.color.copy(alpha = .16f) else Color.Transparent, label = "bg")
+                val tint by androidx.compose.animation.animateColorAsState(if (sel) p.color else GS.Dim, label = "tint")
+                val sc by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.12f else 1f, androidx.compose.animation.core.spring(dampingRatio = .5f, stiffness = 500f), label = "sc")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(3.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(if (sel) p.color else Color.Transparent))
+                    Box(Modifier.width(3.dp).height(bar).clip(RoundedCornerShape(2.dp)).background(p.color))
                     Spacer(Modifier.width(7.dp))
                     Box(
                         Modifier.size(width = 50.dp, height = 42.dp).clip(RoundedCornerShape(14.dp))
-                            .background(if (sel) p.color.copy(alpha = .16f) else Color.Transparent)
+                            .background(bg)
                             .clickable { onPage(p) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(painterResource(p.icon), p.label, tint = if (sel) p.color else GS.Dim, modifier = Modifier.size(21.dp))
+                        Icon(painterResource(p.icon), p.label, tint = tint, modifier = Modifier.size(21.dp).graphicsLayer { scaleX = sc; scaleY = sc })
                     }
                     Spacer(Modifier.width(10.dp))
                 }

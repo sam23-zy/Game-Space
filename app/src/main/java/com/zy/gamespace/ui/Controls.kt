@@ -315,6 +315,6 @@ fun Modifier.hScroll(state: ScrollState = rememberScrollState()): Modifier =
     fadeEdges({ state.value > 0 }, { state.value < state.maxValue }, horizontal = true, edge = 16.dp).horizontalScroll(state)
 
 /** Faded edges for a LazyColumn / LazyRow. */
-fun Modifier.lazyFade(state: LazyListState, horizontal: Boolean = false): Modifier =
+fun Modifier.lazyFade(state: androidx.compose.foundation.gestures.ScrollableState, horizontal: Boolean = false): Modifier =
     fadeEdges({ state.canScrollBackward }, { state.canScrollForward }, horizontal, if (horizontal) 16.dp else 22.dp)
 

@@ -50,6 +50,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,15 +71,15 @@ object GS {
     val RedDeep = Color(0xFF9E0019)
     val RedSoft = Color(0xFFFF5C74)
     val Text = Color(0xFFF2F1F6)
-    val Dim = Color(0xFF9C9AAB)
-    val Faint = Color(0x669C9AAB)
+    val Dim = Color(0xFFA8A6B8)
+    val Faint = Color(0x80A8A6B8)
     val Green = Color(0xFF3DF2A0)
     val Amber = Color(0xFFFFB648)
     /** Secondary accents so the UI is not red-only. */
     val Cyan = Color(0xFF35D6F2)
     val Violet = Color(0xFF9B7BFF)
     val Blue = Color(0xFF4C8DFF)
-    val Line = Color(0x1AFFFFFF)
+    val Line = Color(0x22FFFFFF)
 }
 
 val LocalEffects = staticCompositionLocalOf { true }
@@ -179,7 +181,7 @@ private fun Modifier.glow(color: Color, corner: Dp, alpha: Float): Modifier = dr
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    corner: Dp = 18.dp,
+    corner: Dp = 16.dp,
     highlight: Boolean = false,
     padding: PaddingValues = PaddingValues(14.dp),
     accent: Color = GS.Red,
@@ -187,29 +189,59 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(corner)
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.975f else 1f, androidx.compose.animation.core.spring(stiffness = 600f), label = "press")
     Column(
         modifier
+            .graphicsLayer { scaleX = sc; scaleY = sc }
             .glow(accent, corner, if (highlight && LocalEffects.current) 1f else 0f)
             .clip(shape)
             .background(
                 Brush.linearGradient(
                     listOf(
-                        if (highlight) accent.copy(alpha = .18f) else Color.White.copy(alpha = .07f),
-                        Color.White.copy(alpha = .02f),
-                        if (highlight) accent.copy(alpha = .07f) else Color.White.copy(alpha = .03f),
+                        if (highlight) accent.copy(alpha = .17f) else Color.White.copy(alpha = .065f),
+                        Color.White.copy(alpha = .018f),
+                        if (highlight) accent.copy(alpha = .06f) else Color.White.copy(alpha = .03f),
                     )
                 )
             )
+            // crisp glass: a bright hairline along the top edge
+            .drawWithContent {
+                drawContent()
+                drawLine(
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = if (highlight) .45f else .28f), Color.Transparent)),
+                    Offset(corner.toPx(), 0.6f), Offset(size.width - corner.toPx(), 0.6f), 1.2f,
+                )
+            }
             .border(
                 1.dp,
-                if (highlight) Brush.linearGradient(listOf(accent.copy(alpha = .9f), Color.White.copy(alpha = .07f), accent.copy(alpha = .45f)))
-                else Brush.linearGradient(listOf(Color.White.copy(alpha = .16f), Color.White.copy(alpha = .05f), Color.White.copy(alpha = .09f))),
+                if (highlight) Brush.linearGradient(listOf(accent.copy(alpha = .95f), Color.White.copy(alpha = .08f), accent.copy(alpha = .5f)))
+                else Brush.linearGradient(listOf(Color.White.copy(alpha = .2f), Color.White.copy(alpha = .05f), Color.White.copy(alpha = .11f))),
                 shape,
             )
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = androidx.compose.material3.ripple(color = accent), onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
     )
+}
+
+/**
+ * Entrance motion: fades and slides content in the first time it appears, staggered by [index],
+ * so screens feel alive instead of popping in. Disabled with Visual effects off.
+ */
+@Composable
+fun Modifier.appear(index: Int = 0): Modifier {
+    if (!LocalEffects.current) return this
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(index * 45L)
+        a.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 260f))
+    }
+    return graphicsLayer {
+        alpha = a.value.coerceIn(0f, 1f)
+        translationY = (1f - a.value) * 18.dp.toPx()
+    }
 }
 
 /** Big pulsing red call-to-action. */
